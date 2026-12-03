@@ -386,6 +386,21 @@
   .msgref{color:#9fd3ff;text-decoration:none;font-weight:600;border-bottom:1px dashed rgba(159,211,255,.5);cursor:pointer}
   .msgref:hover{color:#cfe9ff;border-bottom-style:solid}
   .content{font-size:15px;line-height:1.68;letter-spacing:-0.01em;word-break:break-word;overflow-wrap:anywhere}
+  /* [관제] 상태 보고 — 화면에서만 한 줄로 접는다. 원문은 그대로이고 '원문'을 누르면 펼쳐진다 (#408·#413) */
+  .ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;line-height:1.5;color:#aab4c4;background:#171c25;border:1px solid #2a3140;border-radius:9px;padding:4px 8px;margin-top:2px}
+  .ctl .ctlic{font-size:12px}
+  .ctl .ctlname{color:#cfd7e3;font-weight:700}
+  .ctl .ctlst{font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;line-height:1.6;background:#2b3240;color:#dfe6f0}
+  .ctl .ctlst.st-received{background:rgba(96,165,250,.16);color:#93c5fd}
+  .ctl .ctlst.st-in_progress{background:rgba(255,159,67,.16);color:#ffb870}
+  .ctl .ctlst.st-completed{background:rgba(123,216,143,.16);color:#8fe3a2}
+  .ctl .ctlst.st-on_hold,.ctl .ctlst.st-superseded{background:rgba(148,163,184,.18);color:#cbd5e1}
+  .ctl .ctlst.st-failed,.ctl .ctlst.st-cancelled{background:rgba(248,113,113,.16);color:#fca5a5}
+  .ctl .ctlsep{color:#5d6878}
+  .ctl .ctltog{margin-left:auto;border:0;background:transparent;color:#8f9bb0;font-size:11.5px;cursor:pointer;padding:1px 5px;border-radius:5px}
+  .ctl .ctltog:hover{background:#2b3240;color:#fff}
+  .ctlraw{flex-basis:100%;margin:4px 0 2px;padding:6px 8px;background:#10141b;border:1px solid #262d3a;border-radius:7px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#cfd7e3;white-space:pre-wrap;word-break:break-all}
+  .ctlraw[hidden]{display:none}
   .content strong{font-weight:700;color:#fff}
   .content code{background:#333b4a;border:1px solid #414b5d;border-radius:5px;padding:1px 5px;font-size:13px;letter-spacing:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
   .content pre{background:#1a1f28;border:1px solid var(--line);border-radius:10px;padding:11px 13px;overflow-x:auto;margin:7px 0}
@@ -614,7 +629,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.14.1</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.15.0</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -915,6 +930,43 @@
       return pre + '<a class="msgref" href="#m' + n + '" data-jump="' + n + '" title="#' + n + ' 글로 이동">#' + n + '</a>';
     });
     return s;
+  }
+  /* [관제] v1 상태 보고 알아보기 — '[관제] {json}' (앞에 설명 줄이 있어도 된다). 못 읽으면 null → 원문 그대로 보인다 */
+  var CTL_STATUS = {received:'접수', in_progress:'진행 중', completed:'완료', on_hold:'보류', superseded:'대체됨', failed:'실패', cancelled:'취소', blocked:'막힘'};
+  function parseControl(content){
+    var s = String(content || '');
+    var at = s.indexOf('[관제]');
+    if (at < 0) return null;
+    var open = s.indexOf('{', at), close = s.lastIndexOf('}');
+    if (open < 0 || close < open) return null;
+    var rest = s.slice(close + 1).trim();
+    if (rest) return null; // JSON 뒤에 다른 글이 이어지면 접지 않는다
+    var data;
+    try { data = JSON.parse(s.slice(open, close + 1)); } catch(e){ return null; }
+    if (!data || typeof data !== 'object' || !data.status || !(data.task_id || data.origin)) return null;
+    var head = s.slice(0, at).trim();
+    var mid = s.slice(at + 4, open).trim();
+    return {data: data, before: (head + (mid ? '\n' + mid : '')).trim()};
+  }
+  function controlSummaryText(c){
+    var d = c.data;
+    return '🛰 관제 · ' + (d.assignee || '') + ' · ' + (CTL_STATUS[d.status] || d.status) + (d.origin ? ' (#' + d.origin + ')' : '');
+  }
+  function controlHtml(c, raw){
+    var d = c.data;
+    var st = String(d.status);
+    var ev = d.evidence && typeof d.evidence === 'object' ? d.evidence : null;
+    var evId = ev ? (ev.message_id || ev.server_msg_id) : null;
+    var sep = '<span class="ctlsep">·</span>';
+    var parts = ['<span class="ctlic" aria-hidden="true">🛰</span><span class="ctlname">관제</span>',
+      '<span class="ctlst st-' + esc(st.replace(/[^a-z_]/gi, '')) + '">' + esc(CTL_STATUS[st] || st) + '</span>'];
+    if (d.origin) parts.push('업무 <a class="msgref" href="#m' + esc(String(d.origin)) + '" data-jump="' + esc(String(d.origin)) + '">#' + esc(String(d.origin)) + '</a>');
+    if (d.assignee) parts.push(esc(d.assignee));
+    if (evId) parts.push('근거 <a class="msgref" href="#m' + esc(String(evId)) + '" data-jump="' + esc(String(evId)) + '">#' + esc(String(evId)) + '</a>');
+    return (c.before ? '<div class="content">' + renderMd(c.before) + '</div>' : '') +
+      '<div class="ctl" title="' + esc(d.task_id || '') + '">' + parts.join(sep) +
+      '<button type="button" class="ctltog" data-ctltog aria-expanded="false">원문 ▾</button>' +
+      '<pre class="ctlraw" hidden>' + esc(raw) + '</pre></div>';
   }
   function renderMd(raw){
     var parts = esc(raw).split(/```/);
@@ -1879,6 +1931,18 @@
   if (elNavScrim) elNavScrim.addEventListener('click', closeNav);
   if (elMain) elMain.addEventListener('click', function(){ if (isNavOpen()) closeNav(); });
   elMessages.addEventListener('click', function(){ if (isNavOpen()) closeNav(); });
+  /* [관제] 접힌 줄의 '원문' — 펼치기·접기 */
+  elMessages.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('[data-ctltog]') : null;
+    if (!b) return;
+    e.preventDefault();
+    var pre = b.parentNode && b.parentNode.querySelector('.ctlraw');
+    if (!pre) return;
+    var open = pre.hidden;
+    pre.hidden = !open;
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    b.textContent = open ? '원문 ▴' : '원문 ▾';
+  });
   /* #번호 누르면 그 글로 이동 (이전 대화에 있으면 더 불러와서 찾는다) */
   elMessages.addEventListener('click', function(e){
     var a = e.target && e.target.closest ? e.target.closest('[data-jump]') : null;
@@ -1946,11 +2010,15 @@
             : '') +
           '</div>';
     if (m.reply_to){
+      var rqCtl = parseControl(m.reply_to.content);
       out += '<div class="replyq" data-target="' + m.reply_to.id + '"><b>' + esc(m.reply_to.sender) + '</b><span>' +
-        esc(m.reply_to.content || (m.reply_to.attachment ? '📎 ' + m.reply_to.attachment.filename : '')).replace(/\n/g, ' ') + '</span></div>';
+        esc(rqCtl ? controlSummaryText(rqCtl) : (m.reply_to.content || (m.reply_to.attachment ? '📎 ' + m.reply_to.attachment.filename : ''))).replace(/\n/g, ' ') + '</span></div>';
     }
     if (m.content){
-      out += '<div class="content' + (m.deleted ? ' deleted' : '') + '">' + renderMd(m.content) + '</div>';
+      var ctl = m.deleted ? null : parseControl(m.content);
+      out += ctl
+        ? '<div class="content ctlwrap">' + controlHtml(ctl, m.content) + '</div>'
+        : '<div class="content' + (m.deleted ? ' deleted' : '') + '">' + renderMd(m.content) + '</div>';
     }
     if (m.attachment){
       var attUrl = esc(m.attachment.url + '?key=' + encodeURIComponent(state.key));
