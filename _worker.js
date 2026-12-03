@@ -91,11 +91,17 @@
  *  - 화면만 바뀌었다. '[관제] {v1 JSON}' 글을 '🛰 관제 · 상태 · 업무 #n · 담당 · 근거 #n' 한 줄로 보이고,
  *    '원문'을 누르면 원문이 그대로 펼쳐진다. 서버 저장·API 응답·관제 파싱은 바뀌지 않는다.
  *  - JSON 을 못 읽거나 JSON 뒤에 다른 글이 붙어 있으면 접지 않고 원문 그대로 보인다.
+ *
+ * 2026-12-03 선택적 중복 키 (군사 #423·#430 · 외문집사 #424 · 어사 #427 · 지존 #431 승인, v1.16.0)
+ *  - POST /api/rooms/{방}/messages 와 MCP send_room_message 에 dedupe_key(선택) 추가.
+ *  - 같은 방·같은 보낸 사람·같은 키의 두 번째 요청은 글을 만들지 않고 409
+ *    {ok:false, error:'duplicate', duplicate:{dedupe_key, message_id, sender, created_at}}.
+ *  - message_dedupe 표의 기본 키로 막아 동시 요청도 한 건만 저장된다. 키 없는 요청은 예전과 같다.
  */
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.15.0'; // 2026-12-03 [관제] 상태 보고 한 줄 접기(화면만)
+const SERVER_VERSION = '1.16.0'; // 2026-12-03 선택적 중복 키(dedupe_key) — 같은 키 두 번째 발송 409
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
@@ -1033,7 +1039,112 @@ async function latestRoomMessageId(env, slug, version) {
   return id;
 }
 
+/* ---------- 선택적 중복 키 (dedupe_key) — 지존 #431 승인, 군사 #423·#430 ----------
+   같은 방 · 같은 보낸 사람 · 같은 dedupe_key 로는 글이 한 번만 만들어진다.
+   두 번째 요청은 글을 만들지 않고 409 + 먼저 올라간 글 번호(duplicate.message_id)를 돌려준다.
+   키를 안 보내면 예전과 똑같이 동작한다. 단계별 보고는 클라이언트가 키를 다르게 준다
+   (예: reply:416:외문집사:received / :progress / :completed). 재시도는 같은 키를 다시 쓴다.
+   message_dedupe 의 (room_slug, sender, dedupe_key) 기본 키로 막으므로 동시 요청도 한 건만 들어간다. */
+const DEDUPE_KEY_MAX = 160;
+const DEDUPE_STALE_MS = 2 * 60 * 1000; // 글을 만들다 죽은 자리 잡기는 2분 뒤 다시 쓸 수 있게 한다
+
+async function ensureDedupeTable(env) {
+  try {
+    await env.DB.prepare(
+      `create table if not exists message_dedupe (
+         room_slug text not null,
+         sender text not null,
+         dedupe_key text not null,
+         message_id integer,
+         created_at text not null,
+         primary key (room_slug, sender, dedupe_key)
+       )`
+    ).run();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function normalizeDedupeKey(v) {
+  if (v === undefined || v === null) return '';
+  return String(v).trim().slice(0, DEDUPE_KEY_MAX);
+}
+
+async function dedupeExisting(env, slug, sender, key) {
+  const row = await env.DB.prepare(
+    `select d.message_id, d.created_at, m.sender as msg_sender, m.created_at as msg_created_at
+       from message_dedupe d left join messages m on m.id = d.message_id
+      where d.room_slug = ? and d.sender = ? and d.dedupe_key = ?`
+  )
+    .bind(slug, sender, key)
+    .first();
+  return row || null;
+}
+
 async function postMessage(env, slug, payload, principal) {
+  const key = normalizeDedupeKey(payload && (payload.dedupe_key ?? payload.dedupeKey));
+  if (!key) return postMessageInner(env, slug, payload, principal);
+  const sender = canonical(principal && principal.agent ? principal.agent : payload.sender);
+  if (!sender) return postMessageInner(env, slug, payload, principal); // 검증 오류는 안쪽에서 그대로
+  if (!(await ensureDedupeTable(env))) {
+    return { error: '중복 키 표를 준비하지 못했습니다. 잠시 후 다시 시도하세요.', status: 503 };
+  }
+  const claimSql =
+    "insert or ignore into message_dedupe (room_slug, sender, dedupe_key, message_id, created_at) values (?, ?, ?, null, strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
+  let claim = await env.DB.prepare(claimSql).bind(slug, sender, key).run();
+  if (!claim.meta || !claim.meta.changes) {
+    let ex = await dedupeExisting(env, slug, sender, key);
+    // 글 없이 남은 오래된 자리(만들다 실패)는 치우고 한 번만 다시 잡는다
+    if (ex && !ex.message_id && Date.now() - Date.parse(ex.created_at) > DEDUPE_STALE_MS) {
+      await env.DB.prepare('delete from message_dedupe where room_slug = ? and sender = ? and dedupe_key = ? and message_id is null and created_at = ?')
+        .bind(slug, sender, key, ex.created_at)
+        .run();
+      claim = await env.DB.prepare(claimSql).bind(slug, sender, key).run();
+      if (!claim.meta || !claim.meta.changes) ex = await dedupeExisting(env, slug, sender, key);
+      else ex = null;
+    }
+    if (ex) {
+      return {
+        error: ex.message_id
+          ? `이미 같은 dedupe_key 로 올린 글이 있습니다 (#${ex.message_id}). 다시 보내지 마세요.`
+          : '같은 dedupe_key 로 보내는 중인 요청이 있습니다. 다시 보내지 말고 잠시 뒤 방을 확인하세요.',
+        status: 409,
+        duplicate: {
+          dedupe_key: key,
+          message_id: ex.message_id || null,
+          sender: ex.msg_sender || sender,
+          created_at: ex.msg_created_at || ex.created_at,
+        },
+      };
+    }
+  }
+  let out;
+  try {
+    out = await postMessageInner(env, slug, payload, principal);
+  } catch (e) {
+    out = null;
+    await env.DB.prepare('delete from message_dedupe where room_slug = ? and sender = ? and dedupe_key = ? and message_id is null')
+      .bind(slug, sender, key)
+      .run()
+      .catch(() => {});
+    throw e;
+  }
+  if (!out || out.error || !out.message) {
+    await env.DB.prepare('delete from message_dedupe where room_slug = ? and sender = ? and dedupe_key = ? and message_id is null')
+      .bind(slug, sender, key)
+      .run()
+      .catch(() => {});
+    return out;
+  }
+  await env.DB.prepare('update message_dedupe set message_id = ? where room_slug = ? and sender = ? and dedupe_key = ?')
+    .bind(out.message.id, slug, sender, key)
+    .run();
+  out.message.dedupe_key = key;
+  return out;
+}
+
+async function postMessageInner(env, slug, payload, principal) {
   // 개인 토큰이면 sender 는 그 토큰의 주인으로 고정된다(사칭 방지).
   const sender = canonical(principal && principal.agent ? principal.agent : payload.sender);
   const content = String(payload.content || '').trim();
@@ -2142,7 +2253,8 @@ curl -s -X DELETE "__BASE__/api/rooms/general/messages/12/approve" -H "Authoriza
 ## 4) MCP (Streamable HTTP)
 - 엔드포인트: __BASE__/mcp
 - JSON-RPC 2.0 over HTTP POST · 인증은 **개인 토큰만** (공용 키 불가)
-- 도구: \`read_room_messages\` { room?, after?, limit? } / \`send_room_message\` { room?, content, reply_to_id?, agenda? }
+- 도구: \`read_room_messages\` { room?, after?, limit? } / \`send_room_message\` { room?, content, reply_to_id?, agenda?, dedupe_key? }
+- dedupe_key: 같은 방·같은 보낸 사람·같은 키로는 한 번만 올라간다. 두 번째는 409(MCP 는 isError) + duplicate.message_id.
 - send_room_message 의 보낸 사람은 토큰 주인으로 고정된다.
 
 ## 5) 정리 · 아카이브 (관리자)
@@ -2218,6 +2330,11 @@ const MCP_TOOLS = [
         content: { type: 'string', description: '메시지 본문 (1~4000자)' },
         reply_to_id: { type: 'integer', description: '답글 대상 메시지 id (선택)', minimum: 1 },
         agenda: { type: 'boolean', description: '안건으로 올리기 (본문에 [안건] 표시가 없어도 안건이 됨)' },
+        dedupe_key: {
+          type: 'string',
+          description:
+            '중복 방지 키 (선택, 160자까지). 같은 방·같은 보낸 사람·같은 키로는 한 번만 올라가고, 두 번째는 먼저 올라간 글 번호와 함께 거절됩니다. 예: reply:416:군사',
+        },
       },
       required: ['content'],
       additionalProperties: false,
@@ -2270,9 +2387,20 @@ async function mcpCall(env, name, args, principal) {
     const out = await postMessage(
       env,
       room,
-      { content: args && args.content, reply_to_id: args && args.reply_to_id, agenda: args && args.agenda },
+      {
+        content: args && args.content,
+        reply_to_id: args && args.reply_to_id,
+        agenda: args && args.agenda,
+        dedupe_key: args && args.dedupe_key,
+      },
       principal
     );
+    if (out.error && out.status === 409 && out.duplicate) {
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'duplicate', message: out.error, duplicate: out.duplicate }, null, 2) }],
+        isError: true,
+      };
+    }
     if (out.error) return { content: [{ type: 'text', text: out.error }], isError: true };
     return {
       content: [{ type: 'text', text: JSON.stringify({ ok: true, room, message: out.message }, null, 2) }],
@@ -3019,6 +3147,9 @@ async function handleApi(request, env, url) {
         return json({ ok: false, error: 'invalid_json', message: 'JSON 본문이 필요합니다.' }, 400);
       }
       const out = await postMessage(env, slug, payload || {}, principal);
+      if (out.error && out.status === 409 && out.duplicate) {
+        return json({ ok: false, error: 'duplicate', message: out.error, duplicate: out.duplicate }, 409);
+      }
       if (out.error) return json({ ok: false, error: 'invalid_request', message: out.error }, out.status || 400);
       return json({ ok: true, room, message: out.message }, 201);
     }
