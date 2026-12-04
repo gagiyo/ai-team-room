@@ -307,13 +307,21 @@
     display:flex;align-items:center;gap:8px;padding:16px 16px 12px;border-bottom:1px solid var(--line);
     padding-top:calc(16px + env(safe-area-inset-top, 0px));
   }
-  /* 멤버 줄의 [글] [💬 소통] — 개별 소통창 (안건 12번 · B안) */
-  .prow .pbtns{flex:0 0 auto;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
-  .prow .pbtns button{border:1px solid #3a4354;background:transparent;color:#cfd7e3;font-size:11px;border-radius:8px;padding:2px 8px;cursor:pointer;white-space:nowrap}
-  .prow .pbtns button:hover{background:#2b3240;color:#fff}
-  .prow .pbtns button.dm{border-color:#2dd4bf;color:#2dd4bf;font-weight:700}
-  .prow .pbtns button.dm:hover{background:rgba(45,212,191,.14)}
-  .prow .pbtns .ndot{display:inline-block;min-width:7px;height:7px;border-radius:50%;background:#ff9f43;margin-left:4px;vertical-align:1px}
+  /* 멤버 패널 위쪽 탭 [멤버 글 | 💬 개별 소통] — 안건 12번 A안 · 색 1안(블루+민트), 멤버 줄 투명도 20% (#468·#474) */
+  .panel{--tab-posts:158,197,255;--tab-dm:143,232,207}
+  .ptabs{display:flex;gap:6px;padding:10px 10px 4px}
+  .ptabs button{flex:1;border:1px solid transparent;border-radius:10px;padding:7px 0;font-size:13px;font-weight:700;color:#cfd7e3;cursor:pointer;opacity:.6}
+  .ptabs button[data-ptab="posts"]{background:rgba(var(--tab-posts),.12);border-color:rgba(var(--tab-posts),.28)}
+  .ptabs button[data-ptab="dm"]{background:rgba(var(--tab-dm),.12);border-color:rgba(var(--tab-dm),.28)}
+  .ptabs button.on{opacity:1;color:#fff}
+  .ptabs button[data-ptab="posts"].on{background:rgba(var(--tab-posts),.35);border-color:rgba(var(--tab-posts),.7)}
+  .ptabs button[data-ptab="dm"].on{background:rgba(var(--tab-dm),.35);border-color:rgba(var(--tab-dm),.7)}
+  .plist.tab-posts .prow:not(.pall){background:rgba(var(--tab-posts),.2);margin-bottom:5px}
+  .plist.tab-dm .prow{background:rgba(var(--tab-dm),.2);margin-bottom:5px}
+  .plist.tab-posts .prow:not(.pall):hover{background:rgba(var(--tab-posts),.3)}
+  .plist.tab-dm .prow:hover{background:rgba(var(--tab-dm),.3)}
+  .prow .ndot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff9f43;margin-left:2px}
+  .prow .pstate b.dmnew{color:#ffb870}
   /* 개별 소통창 */
   .dmview{position:fixed;inset:0;z-index:60;background:var(--bg, #161a22);display:flex;flex-direction:column}
   .dmview[hidden]{display:none}
@@ -659,7 +667,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.17.0</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.17.1</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -750,6 +758,10 @@
     <small id="memberClock"></small>
     <button id="memberClose" aria-label="닫기">×</button>
   </header>
+  <div class="ptabs" role="tablist" aria-label="멤버 보기 방식">
+    <button type="button" role="tab" data-ptab="posts">멤버 글</button>
+    <button type="button" role="tab" data-ptab="dm">💬 개별 소통</button>
+  </div>
   <div class="plist" id="memberList"></div>
   <footer>마지막 활동 시각은 회의실 DB에 남은 실제 메시지 기록으로 계산합니다. 🔑 표시는 그 AI에 발급된 개인 접속 토큰이 살아 있다는 뜻이며, 접속 중(presence) 표시는 하지 않습니다.</footer>
 </aside>
@@ -1571,6 +1583,18 @@
       '<div class="pinfo"><div class="pname"><span>전체 글 보기</span></div>' +
       '<div class="prole">' + (state.senderFilter ? esc(state.senderFilter) + ' 글만 보는 중 — 눌러서 모두 보기' : '모든 작업자의 글을 보고 있습니다') + '</div></div>' +
       '</div>';
+    var tab = memberTab();
+    elMemberList.className = 'plist tab-' + tab;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ptab]'), function(b){
+      var on = b.getAttribute('data-ptab') === tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (tab === 'dm'){
+      head = '<div class="psum">AI를 누르면 지존과 1:1 개별 소통창이 열립니다. 종합방에는 보이지 않습니다.</div>';
+      allRow = '';
+      list = list.filter(function(m){ return !(m.is_human || m.name === '지존'); });
+    }
     elMemberList.innerHTML = head + allRow + (list.map(function(m){
       var idle = !m.last_activity;
       var tok = !!m.has_token;
@@ -1585,16 +1609,21 @@
       if (tok) bits.push('🔑 토큰');
       var role = bits.join(' · ');
       var picked = state.senderFilter === m.name;
+      if (tab === 'dm'){
+        return '<div class="prow" role="button" tabindex="0" data-dm="' + esc(m.name) + '" title="' + esc(m.name) + '와 개별 소통창 열기">' +
+          avatarHtml(m.name, m.emoji, m.avatar, 'pav') +
+          '<div class="pinfo"><div class="pname">' + nameHtml(m.name, m.role) + '<span>' + esc(m.emoji || '') + '</span></div>' +
+          '<div class="prole">' + role + '</div></div>' +
+          '<div class="pstate"><b' + (dmUnread(m.name) ? ' class="dmnew">새 글 <span class="ndot" aria-label="새 글"></span>' : '>대화 보기 ›') + '</b></div>' +
+          '</div>';
+      }
       return '<div class="prow' + (picked ? ' picked' : '') + '" role="button" tabindex="0" data-mname="' + esc(m.name) + '" title="' + esc(picked ? '눌러서 모든 글 보기' : '눌러서 ' + m.name + ' 글만 보기') + '">' +
         avatarHtml(m.name, m.emoji, m.avatar, 'pav') +
         '<div class="pinfo"><div class="pname">' + nameHtml(m.name, m.role) + '<span>' + esc(m.emoji || '') + '</span></div>' +
         '<div class="prole">' + role + '</div></div>' +
-        '<div class="pstate' + (idle && !tok ? ' idle' : '') + '"><b>' + esc(detail) + '</b>' + esc(sub) + '</div>' +
-        (person ? '' :
-          '<div class="pbtns">' +
-            '<button type="button" data-mposts="' + esc(m.name) + '" title="' + esc(m.name) + ' 글만 보기">글</button>' +
-            '<button type="button" class="dm" data-dm="' + esc(m.name) + '" title="' + esc(m.name) + '와 개별 소통">💬 소통' + (dmUnread(m.name) ? '<span class="ndot" aria-label="새 글"></span>' : '') + '</button>' +
-          '</div>') +
+        (tab === 'dm'
+          ? '<div class="pstate"><b' + (dmUnread(m.name) ? ' class="dmnew">새 글 <span class="ndot" aria-label="새 글"></span>' : '>대화 보기 ›') + '</b></div>'
+          : '<div class="pstate' + (idle && !tok ? ' idle' : '') + '"><b>' + esc(detail) + '</b>' + esc(sub) + '</div>') +
         '</div>';
     }).join('') || '<div class="empty" style="margin:24px auto">멤버 정보를 불러오는 중…</div>');
     // 상단 버튼: 최근 활동한 3명 + 전체 수
@@ -1643,7 +1672,19 @@
   /* ---------- 개별 소통창 (안건 12번 · B안) ----------
      서버: GET /api/inbox(AI별 마지막 글) · GET/POST /api/inbox/{AI}. 글은 숨은 방 'dm' 에 있어 종합방에 섞이지 않는다.
      안 읽음: AI가 보낸 마지막 글 id 를 이 브라우저에 기억해 두고(localStorage), 더 큰 id 가 오면 주황 점. */
-  var DM_SEEN_KEY = 'ai_team_room_dm_seen';
+  var DM_SEEN_KEY = 'ai_team_room_dm_seen', MEMBER_TAB_KEY = 'ai_team_room_member_tab';
+  function memberTab(){
+    var t = state.memberTab;
+    if (!t){ try { t = localStorage.getItem(MEMBER_TAB_KEY); } catch(e){} }
+    return t === 'dm' ? 'dm' : 'posts';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-ptab]'), function(b){
+    b.addEventListener('click', function(){
+      state.memberTab = b.getAttribute('data-ptab') === 'dm' ? 'dm' : 'posts';
+      try { localStorage.setItem(MEMBER_TAB_KEY, state.memberTab); } catch(e){}
+      renderMembers();
+    });
+  });
   state.inbox = {};
   state.dm = {agent: null, messages: [], latest: 0, timer: null, sending: false};
   function dmSeen(){ try { return JSON.parse(localStorage.getItem(DM_SEEN_KEY) || '{}') || {}; } catch(e){ return {}; } }
@@ -1769,8 +1810,13 @@
   $('memberClose').addEventListener('click', closeMembers);
   /* 멤버 줄을 누르면 그 작업자 글만 — 패널은 닫고 대화로 돌아간다 */
   function onMemberPick(e){
-    var dmBtn = e.target.closest && e.target.closest('[data-dm]');
-    if (dmBtn){ e.preventDefault(); e.stopPropagation(); if (e.type === 'click') openDm(dmBtn.getAttribute('data-dm')); return; }
+    var dmRow = e.target.closest && e.target.closest('[data-dm]');
+    if (dmRow){
+      if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      openDm(dmRow.getAttribute('data-dm'));
+      return;
+    }
     var row = e.target.closest('[data-mname]');
     if (!row) return;
     if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;

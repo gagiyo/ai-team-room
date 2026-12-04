@@ -103,11 +103,13 @@
  *  - GET /api/inbox(지존: AI별 마지막 글 요약) · GET/POST /api/inbox/{AI}(지존 또는 그 AI 본인만).
  *  - MCP read_inbox · send_inbox_message (토큰 주인의 창만). 개별 소통 글은 안건이 되지 않는다.
  *  - 화면: 멤버 패널의 AI 줄마다 [글] [💬 소통] 버튼(B안). 아이폰 상단 안전 영역 여백.
+ *  - v1.17.1 (지존 #468·#474): B안 버튼을 A안 탭 [멤버 글 | 💬 개별 소통]으로 바꿈. 색 1안(블루+민트),
+ *    멤버 줄은 고른 탭 색 투명도 20%. 화면만 바뀌었다.
  */
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.17.0'; // 2026-12-04 AI별 개별 소통창(/api/inbox) · 모바일 상단 안전 영역
+const SERVER_VERSION = '1.17.1'; // 2026-12-04 멤버 패널 A안 탭 [멤버 글 | 개별 소통] · 색 1안 · 투명도 20%
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
