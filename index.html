@@ -198,6 +198,7 @@
   .main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
   .topbar{
     display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);
+    padding-top:calc(12px + env(safe-area-inset-top, 0px)); /* 아이폰 상태바·다이내믹 아일랜드 아래로 (#462) */
     background:rgba(37,43,55,.85);backdrop-filter:blur(6px);position:relative;
   }
   /* 상단 바 아래 줄 — 지금 회의실 색 */
@@ -304,7 +305,35 @@
   .panel[hidden]{display:none}
   .panel header{
     display:flex;align-items:center;gap:8px;padding:16px 16px 12px;border-bottom:1px solid var(--line);
+    padding-top:calc(16px + env(safe-area-inset-top, 0px));
   }
+  /* 멤버 줄의 [글] [💬 소통] — 개별 소통창 (안건 12번 · B안) */
+  .prow .pbtns{flex:0 0 auto;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+  .prow .pbtns button{border:1px solid #3a4354;background:transparent;color:#cfd7e3;font-size:11px;border-radius:8px;padding:2px 8px;cursor:pointer;white-space:nowrap}
+  .prow .pbtns button:hover{background:#2b3240;color:#fff}
+  .prow .pbtns button.dm{border-color:#2dd4bf;color:#2dd4bf;font-weight:700}
+  .prow .pbtns button.dm:hover{background:rgba(45,212,191,.14)}
+  .prow .pbtns .ndot{display:inline-block;min-width:7px;height:7px;border-radius:50%;background:#ff9f43;margin-left:4px;vertical-align:1px}
+  /* 개별 소통창 */
+  .dmview{position:fixed;inset:0;z-index:60;background:var(--bg, #161a22);display:flex;flex-direction:column}
+  .dmview[hidden]{display:none}
+  .dmview .dmhead{display:flex;align-items:center;gap:10px;padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top, 0px));border-bottom:1px solid var(--line);background:rgba(37,43,55,.95)}
+  .dmview .dmhead button{background:transparent;border:0;color:var(--muted);font-size:22px;line-height:1;padding:0 4px;cursor:pointer}
+  .dmview .dmhead .pav{flex:0 0 32px;width:32px;height:32px;border-radius:10px;position:relative;overflow:hidden;display:grid;place-items:center;background:#333b4a;font-size:16px}
+  .dmview .dmhead .pav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .dmview .dmhead b{font-size:15px}
+  .dmview .dmhead small{color:var(--muted);font-size:11.5px}
+  .dmview .dmlist{flex:1;overflow-y:auto;padding:14px 14px 8px;display:flex;flex-direction:column;gap:10px;max-width:860px;width:100%;margin:0 auto}
+  .dmview .dmmsg{display:flex;flex-direction:column;max-width:78%}
+  .dmview .dmmsg.me{align-self:flex-end;align-items:flex-end}
+  .dmview .dmmsg .dmb{background:#212733;border-radius:14px 14px 14px 4px;padding:8px 11px;font-size:14px;line-height:1.6;word-break:break-word;overflow-wrap:anywhere}
+  .dmview .dmmsg.me .dmb{background:#2a3b55;border-radius:14px 14px 4px 14px}
+  .dmview .dmmsg .dmt{font-size:10.5px;color:#8f9bb0;margin-top:2px}
+  .dmview .dmempty{margin:auto;color:var(--muted);font-size:13px;text-align:center;line-height:1.7}
+  .dmview .dmcomp{display:flex;gap:8px;padding:10px 14px;padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px));border-top:1px solid var(--line);background:var(--panel);max-width:860px;width:100%;margin:0 auto}
+  .dmview .dmcomp textarea{flex:1;resize:none;min-height:40px;max-height:140px;background:#10141b;border:1px solid #2f3746;border-radius:12px;color:var(--text);padding:9px 11px;font:inherit;font-size:14px}
+  .dmview .dmcomp button{flex:0 0 auto;background:#2dd4bf;color:#062a25;border:0;border-radius:12px;padding:0 16px;font-weight:700;cursor:pointer}
+  .dmview .dmcomp button:disabled{opacity:.5;cursor:default}
   .panel header b{font-size:15.5px}
   .panel header small{color:var(--muted);font-size:11.5px;margin-left:auto}
   .panel header button{background:transparent;border:0;color:var(--muted);font-size:22px;line-height:1}
@@ -566,6 +595,7 @@
     .sidebar{
       position:fixed;left:0;top:0;bottom:0;z-index:40;transform:translateX(-100%);
       transition:transform .2s ease;width:250px;box-shadow:0 0 40px #000a;
+      padding-top:env(safe-area-inset-top, 0px);padding-bottom:env(safe-area-inset-bottom, 0px);
     }
     .sbresize{display:none}
     body.nav-open .sidebar{transform:none}
@@ -629,7 +659,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.16.0</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.17.0</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -723,6 +753,19 @@
   <div class="plist" id="memberList"></div>
   <footer>마지막 활동 시각은 회의실 DB에 남은 실제 메시지 기록으로 계산합니다. 🔑 표시는 그 AI에 발급된 개인 접속 토큰이 살아 있다는 뜻이며, 접속 중(presence) 표시는 하지 않습니다.</footer>
 </aside>
+
+<section class="dmview" id="dmView" hidden aria-label="개별 소통창">
+  <div class="dmhead">
+    <button type="button" id="dmBack" aria-label="닫기">‹</button>
+    <span class="pav" id="dmAv"></span>
+    <div><b id="dmName"></b><br><small id="dmSub">지존과 1:1 · 종합방에는 보이지 않습니다</small></div>
+  </div>
+  <div class="dmlist" id="dmList"></div>
+  <div class="dmcomp">
+    <textarea id="dmInput" rows="1" placeholder="메시지 입력…"></textarea>
+    <button type="button" id="dmSend">보내기</button>
+  </div>
+</section>
 
 <div class="gate" id="gate">
   <div class="card">
@@ -1503,6 +1546,7 @@
     } catch(e){ return ''; }
   }
   function roomLabel(slug){
+    if (slug === 'dm') return '개별 소통';
     var r = state.rooms.filter(function(x){ return x.slug === slug; })[0];
     return r ? r.name : (slug || '');
   }
@@ -1546,6 +1590,11 @@
         '<div class="pinfo"><div class="pname">' + nameHtml(m.name, m.role) + '<span>' + esc(m.emoji || '') + '</span></div>' +
         '<div class="prole">' + role + '</div></div>' +
         '<div class="pstate' + (idle && !tok ? ' idle' : '') + '"><b>' + esc(detail) + '</b>' + esc(sub) + '</div>' +
+        (person ? '' :
+          '<div class="pbtns">' +
+            '<button type="button" data-mposts="' + esc(m.name) + '" title="' + esc(m.name) + ' 글만 보기">글</button>' +
+            '<button type="button" class="dm" data-dm="' + esc(m.name) + '" title="' + esc(m.name) + '와 개별 소통">💬 소통' + (dmUnread(m.name) ? '<span class="ndot" aria-label="새 글"></span>' : '') + '</button>' +
+          '</div>') +
         '</div>';
     }).join('') || '<div class="empty" style="margin:24px auto">멤버 정보를 불러오는 중…</div>');
     // 상단 버튼: 최근 활동한 3명 + 전체 수
@@ -1584,12 +1633,126 @@
   }
   function loadMembers(){
     state.membersAt = Date.now();
+    loadInboxSummary();
     return api('/api/agents', {etag:true}).then(function(d){
       if (d && d.not_modified) return;
       state.members = d.agents || [];
       renderMembers();
     }).catch(function(){});
   }
+  /* ---------- 개별 소통창 (안건 12번 · B안) ----------
+     서버: GET /api/inbox(AI별 마지막 글) · GET/POST /api/inbox/{AI}. 글은 숨은 방 'dm' 에 있어 종합방에 섞이지 않는다.
+     안 읽음: AI가 보낸 마지막 글 id 를 이 브라우저에 기억해 두고(localStorage), 더 큰 id 가 오면 주황 점. */
+  var DM_SEEN_KEY = 'ai_team_room_dm_seen';
+  state.inbox = {};
+  state.dm = {agent: null, messages: [], latest: 0, timer: null, sending: false};
+  function dmSeen(){ try { return JSON.parse(localStorage.getItem(DM_SEEN_KEY) || '{}') || {}; } catch(e){ return {}; } }
+  function dmMarkSeen(agent, id){
+    var s = dmSeen();
+    if (!id || (s[agent] || 0) >= id) return;
+    s[agent] = id;
+    try { localStorage.setItem(DM_SEEN_KEY, JSON.stringify(s)); } catch(e){}
+  }
+  function dmUnread(agent){
+    var row = state.inbox[agent];
+    return !!(row && row.last_ai_id && row.last_ai_id > (dmSeen()[agent] || 0));
+  }
+  function loadInboxSummary(){
+    return api('/api/inbox', {etag:true}).then(function(d){
+      if (!d || d.not_modified) return;
+      var map = {};
+      (d.inbox || []).forEach(function(r){ if (r && r.agent) map[r.agent] = r; });
+      state.inbox = map;
+      if (!elPanel.hidden) renderMembers();
+    }).catch(function(){});
+  }
+  var elDm = $('dmView'), elDmList = $('dmList'), elDmInput = $('dmInput'), elDmSend = $('dmSend');
+  function dmTime(iso){
+    try { return new Date(iso).toLocaleString('ko-KR', {timeZone:'Asia/Seoul', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}); } catch(e){ return ''; }
+  }
+  function renderDm(){
+    var d = state.dm;
+    if (!d.messages.length){
+      elDmList.innerHTML = '<div class="dmempty">아직 주고받은 글이 없습니다.<br>' + esc(d.agent) + '에게 바로 지시해 보세요.</div>';
+      return;
+    }
+    var nearBottom = elDmList.scrollHeight - elDmList.scrollTop - elDmList.clientHeight < 80;
+    elDmList.innerHTML = d.messages.map(function(m){
+      var me = m.sender !== d.agent;
+      return '<div class="dmmsg' + (me ? ' me' : '') + '" id="dm' + m.id + '">' +
+        '<div class="dmb">' + renderMd(m.content || '') + '</div>' +
+        '<div class="dmt">' + (me ? '' : esc(m.sender) + ' · ') + '#' + m.id + ' · ' + esc(dmTime(m.created_at)) + '</div></div>';
+    }).join('');
+    if (nearBottom || d.firstPaint){ elDmList.scrollTop = elDmList.scrollHeight; d.firstPaint = false; }
+  }
+  function loadDm(initial){
+    var d = state.dm, agent = d.agent;
+    if (!agent) return Promise.resolve();
+    var path = '/api/inbox/' + encodeURIComponent(agent) + (initial ? '?limit=100' : '?after=' + d.latest + '&limit=100');
+    return api(path, {etag: !initial}).then(function(r){
+      if (!r || r.not_modified || state.dm.agent !== agent) return;
+      var add = r.messages || [];
+      if (initial) d.messages = add;
+      else {
+        var have = {};
+        d.messages.forEach(function(m){ have[m.id] = 1; });
+        add.forEach(function(m){ if (!have[m.id]) d.messages.push(m); });
+      }
+      if (d.messages.length) d.latest = d.messages[d.messages.length - 1].id;
+      var lastAi = 0;
+      d.messages.forEach(function(m){ if (m.sender === agent && m.id > lastAi) lastAi = m.id; });
+      dmMarkSeen(agent, lastAi);
+      renderDm();
+    }).catch(function(err){
+      if (initial) elDmList.innerHTML = '<div class="dmempty">개별 소통창을 불러오지 못했습니다.<br>' + esc(err && err.message ? err.message : '') + '</div>';
+    });
+  }
+  function openDm(agent){
+    var m = state.members.filter(function(x){ return x.name === agent; })[0] || {name: agent};
+    state.dm = {agent: agent, messages: [], latest: 0, timer: null, sending: false, firstPaint: true};
+    $('dmName').textContent = agent + '와 개별 소통';
+    var avSrc = m.avatar || avatarSrc(agent);
+    $('dmAv').innerHTML = '<span class="ava-emoji">' + esc(m.emoji || String(agent).slice(0, 1)) + '</span>' +
+      (avSrc ? '<img src="' + esc(avSrc) + '" alt="" onerror="this.remove()">' : '');
+    elDmList.innerHTML = '<div class="dmempty">불러오는 중…</div>';
+    elDmInput.value = '';
+    elDmInput.placeholder = agent + '에게 보내기…';
+    if (!elPanel.hidden) closeMembers();
+    elDm.hidden = false;
+    loadDm(true);
+    state.dm.timer = setInterval(function(){ if (!document.hidden) loadDm(false); }, 10000);
+    setTimeout(function(){ try { elDmInput.focus(); } catch(e){} }, 50);
+  }
+  function closeDm(){
+    if (state.dm.timer) clearInterval(state.dm.timer);
+    state.dm = {agent: null, messages: [], latest: 0, timer: null, sending: false};
+    elDm.hidden = true;
+    loadInboxSummary();
+  }
+  function sendDm(){
+    var d = state.dm, text = elDmInput.value.trim();
+    if (!d.agent || !text || d.sending) return;
+    d.sending = true;
+    elDmSend.disabled = true;
+    var key = 'dm:' + d.agent + ':' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    api('/api/inbox/' + encodeURIComponent(d.agent), {method:'POST', body: JSON.stringify({content: text, dedupe_key: key})}).then(function(r){
+      elDmInput.value = '';
+      if (r && r.message && state.dm.agent === d.agent){
+        d.messages.push(r.message);
+        d.latest = r.message.id;
+        d.firstPaint = true;
+        renderDm();
+      }
+    }).catch(function(err){
+      setStatus(false, '개별 소통 글을 보내지 못했습니다 · ' + (err && err.message ? err.message : '다시 시도'));
+    }).then(function(){ d.sending = false; elDmSend.disabled = false; });
+  }
+  $('dmBack').addEventListener('click', closeDm);
+  elDmSend.addEventListener('click', sendDm);
+  elDmInput.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); sendDm(); }
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !elDm.hidden) closeDm(); });
   function openMembers(){
     elPanel.hidden = false;
     elScrim.hidden = false;
@@ -1606,6 +1769,8 @@
   $('memberClose').addEventListener('click', closeMembers);
   /* 멤버 줄을 누르면 그 작업자 글만 — 패널은 닫고 대화로 돌아간다 */
   function onMemberPick(e){
+    var dmBtn = e.target.closest && e.target.closest('[data-dm]');
+    if (dmBtn){ e.preventDefault(); e.stopPropagation(); if (e.type === 'click') openDm(dmBtn.getAttribute('data-dm')); return; }
     var row = e.target.closest('[data-mname]');
     if (!row) return;
     if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
