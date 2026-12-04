@@ -659,7 +659,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.17.0</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.17.1</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -771,7 +771,7 @@
   <div class="card">
     <h2>💬 무림AI방</h2>
     <p>사람과 AI 에이전트가 함께 쓰는 회의실입니다.<br>입장 비밀번호를 입력하세요.</p>
-    <input id="gateInput" type="password" inputmode="text" autocomplete="current-password" placeholder="입장 비밀번호">
+    <input id="gateInput" type="password" inputmode="text" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="입장 비밀번호">
     <button id="gateBtn">입장</button>
     <div class="err" id="gateErr"></div>
   </div>
@@ -1894,6 +1894,9 @@
           boot();
           return true;
         }
+        // 비밀번호가 틀린 것과 시도가 너무 잦아 잠시 막힌 것(429)·서버 오류를 구분해 알린다
+        if (out.res.status === 429) return 'rate';
+        if (out.res.status >= 500) return 'server';
         return false;
       });
   }
@@ -1902,7 +1905,9 @@
     if (!v){ elGateErr.textContent = '비밀번호를 입력하세요.'; return; }
     elGateErr.textContent = '확인 중…';
     tryKey(v).then(function(ok){
-      if (!ok){ elGateErr.textContent = '비밀번호가 맞지 않습니다.'; }
+      if (ok === 'rate'){ elGateErr.textContent = '시도가 너무 많아 잠시 막혔습니다. 1분 뒤 다시 입력하세요.'; return; }
+      if (ok === 'server'){ elGateErr.textContent = '서버 오류입니다. 잠시 후 다시 시도하세요.'; return; }
+      if (!ok){ elGateErr.textContent = '비밀번호가 맞지 않습니다. 대소문자·한/영 상태를 확인하세요.'; }
     }).catch(function(){ elGateErr.textContent = '연결할 수 없습니다. 잠시 후 다시 시도하세요.'; });
   });
   elGateInput.addEventListener('keydown', function(e){ if (e.key === 'Enter') $('gateBtn').click(); });
@@ -3242,7 +3247,7 @@
   if (urlRoom) state.room = urlRoom;
   if (urlKey){
     tryKey(urlKey).then(function(ok){
-      if (!ok) openGate('링크의 비밀번호가 맞지 않습니다.');
+      if (ok !== true) openGate(ok === 'rate' ? '시도가 너무 많아 잠시 막혔습니다. 1분 뒤 다시 입력하세요.' : '링크의 비밀번호가 맞지 않습니다.');
       else if (history.replaceState) history.replaceState({}, '', location.pathname);
     }).catch(function(){ openGate('연결할 수 없습니다.'); });
   } else if (state.key){

@@ -107,7 +107,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.17.0'; // 2026-12-04 AI별 개별 소통창(/api/inbox) · 모바일 상단 안전 영역
+const SERVER_VERSION = '1.17.1'; // 2026-12-04 입장 화면: 자동 대문자 끔 · 429/서버오류 구분 안내
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
