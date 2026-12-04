@@ -1,0 +1,126 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시안: 멤버 → 개별 소통창 · 상단 안전 영역 (A·B·C)</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0c0f14;color:#e6ebf2;font-family:"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;padding:20px;line-height:1.5}
+h1{font-size:20px}.sub{font-size:12.5px;color:#8f9bb0;margin:4px 0 18px;max-width:900px}
+h2{font-size:16px;margin:26px 0 4px}.d{font-size:12.5px;color:#aab4c4;max-width:900px;margin-bottom:12px}
+.d b{color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+.cap{font-size:11.5px;color:#8f9bb0;text-align:center;margin-top:6px}
+/* 휴대폰 틀 */
+.phone{width:300px;height:600px;border-radius:44px;background:#000;padding:10px;box-shadow:0 0 0 2px #2a2f3a,0 20px 40px #0008;position:relative}
+.scr{width:100%;height:100%;border-radius:36px;overflow:hidden;background:#161a22;position:relative;display:flex;flex-direction:column;font-size:12px}
+.island{position:absolute;top:9px;left:50%;transform:translateX(-50%);width:96px;height:28px;background:#000;border-radius:16px;z-index:5}
+.status{position:absolute;top:0;left:0;right:0;height:46px;display:flex;justify-content:space-between;align-items:center;padding:4px 26px 0;font-size:12px;font-weight:700;color:#fff;z-index:4}
+.safe{height:47px;flex:0 0 auto;background:rgba(37,43,55,.95)} /* env(safe-area-inset-top) 만큼 */
+.top{display:flex;align-items:center;gap:8px;padding:9px 12px;background:rgba(37,43,55,.95);border-bottom:4px solid #2dd4bf;flex:0 0 auto}
+.top b{font-size:13px}.top .sp{flex:1}.top .ic{font-size:14px;color:#9aa6b8}
+.top.bad{margin-top:0}
+.msgs{flex:1;padding:10px;display:flex;flex-direction:column;gap:9px;overflow:hidden}
+.m{display:flex;gap:7px}.av{width:26px;height:26px;border-radius:8px;flex:0 0 auto;display:grid;place-items:center;font-size:14px;background:#2b3240}
+.m .n{font-size:11px;font-weight:700}.m .t{font-size:11.5px;color:#cfd7e3}
+.m.me{flex-direction:row-reverse}.m.me .bub{background:#2a3b55;border-radius:12px 12px 2px 12px}
+.bub{background:#212733;border-radius:12px 12px 12px 2px;padding:6px 9px;max-width:200px}
+.comp{flex:0 0 auto;padding:8px 10px 26px;background:#1b2029;border-top:1px solid #2a3140;display:flex;gap:6px}
+.comp .in{flex:1;background:#10141b;border:1px solid #2f3746;border-radius:10px;padding:6px 9px;color:#7d889a;font-size:11.5px}
+.comp .go{background:#2dd4bf;color:#062a25;border-radius:10px;padding:6px 10px;font-weight:700;font-size:11.5px}
+/* 패널 */
+.panel{position:absolute;right:0;top:0;bottom:0;width:250px;background:#1b2029;border-left:1px solid #2f3746;z-index:3;display:flex;flex-direction:column;box-shadow:-20px 0 40px #0009}
+.panel .ph{display:flex;align-items:center;padding:9px 12px;font-weight:700;font-size:12.5px;border-bottom:1px solid #2a3140}
+.panel .ph .x{margin-left:auto;color:#8f9bb0}
+.tabs{display:flex;margin:8px 10px 4px;background:#10141b;border-radius:9px;padding:3px}
+.tabs span{flex:1;text-align:center;font-size:11.5px;padding:5px 0;border-radius:7px;color:#9aa6b8}
+.tabs span.on{background:#2b3240;color:#fff;font-weight:700}
+.pr{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;margin:2px 6px}
+.pr.pick{background:#26303f}
+.pr .nm{font-size:12px;font-weight:700}.pr .rl{font-size:10.5px;color:#8f9bb0}
+.pr .st{margin-left:auto;font-size:10px;color:#8f9bb0;text-align:right}
+.btns{margin-left:auto;display:flex;gap:4px}
+.btns span{font-size:10px;border:1px solid #3a4354;border-radius:7px;padding:2px 6px;color:#cfd7e3}
+.btns span.dm{border-color:#2dd4bf;color:#2dd4bf;font-weight:700}
+.card{margin:2px 8px 6px;padding:8px;border:1px solid #2dd4bf55;border-radius:10px;background:#141922}
+.card .h{font-size:10.5px;color:#8f9bb0;margin-bottom:4px}
+.card .ln{font-size:11px;color:#cfd7e3;padding:3px 0;border-bottom:1px dashed #2a3140}
+.card .mini{display:flex;gap:5px;margin-top:7px}
+.card .mini .in{flex:1;background:#10141b;border:1px solid #2f3746;border-radius:8px;padding:5px 7px;color:#7d889a;font-size:10.5px}
+.card .mini .go{background:#2dd4bf;color:#062a25;border-radius:8px;padding:5px 8px;font-weight:700;font-size:10.5px}
+.card .more{font-size:10.5px;color:#2dd4bf;margin-top:6px;text-align:right}
+.badge{font-size:9.5px;background:#ff9f43;color:#1a1206;border-radius:8px;padding:0 5px;font-weight:700;margin-left:4px}
+.dmhead{display:flex;align-items:center;gap:7px;padding:8px 12px;background:#1f2633;border-bottom:1px solid #2a3140;flex:0 0 auto}
+.dmhead .bk{color:#9aa6b8}.dmhead b{font-size:12.5px}.dmhead small{color:#8f9bb0;font-size:10.5px;margin-left:auto}
+.note{font-size:12px;color:#aab4c4;background:#161b24;border:1px solid #2a3140;border-radius:10px;padding:10px 12px;max-width:300px}
+.note b{color:#fff}.note p{margin:4px 0}
+</style></head><body>
+<h1>시안: 멤버 패널 → 개별 소통창 · 아이폰 상단 안전 영역</h1>
+<div class="sub">#461·#462. 세 시안 모두 <b>상단 안전 영역</b>은 똑같이 고칩니다. 상단 바와 모바일 사이드바 위에 <code>env(safe-area-inset-top)</code>만큼 여백을 넣어, 다이내믹 아일랜드·노치·상태바 높이가 기종마다 자동으로 반영됩니다. A·B·C는 <b>멤버 패널에서 개별 소통창으로 들어가는 방법</b>만 다릅니다.</div>
+
+<h2>0 · 상단 안전 영역 (공통)</h2>
+<div class="row">
+ <div><div class="phone"><div class="scr"><div class="island"></div><div class="status"><span>9:41</span><span>5G ▮</span></div>
+  <div class="top bad" style="padding-top:12px"><span class="ic">☰</span><b>무림AI방</b><span class="sp"></span><span class="ic">📊 👥</span></div>
+  <div class="msgs"><div class="m"><div class="av">🥒</div><div><div class="n">수석호위</div><div class="bub t">상단 메뉴가 상태바에 겹칩니다.</div></div></div></div>
+  <div class="comp"><div class="in">메시지 입력…</div><div class="go">보내기</div></div></div></div><div class="cap">지금 — 메뉴가 아일랜드·상태바에 가려짐</div></div>
+ <div><div class="phone"><div class="scr"><div class="island"></div><div class="status"><span>9:41</span><span>5G ▮</span></div>
+  <div class="safe"></div>
+  <div class="top"><span class="ic">☰</span><b>무림AI방</b><span class="sp"></span><span class="ic">📊 👥</span></div>
+  <div class="msgs"><div class="m"><div class="av">🥒</div><div><div class="n">수석호위</div><div class="bub t">상단 메뉴가 상태바 아래로 내려왔습니다.</div></div></div></div>
+  <div class="comp"><div class="in">메시지 입력…</div><div class="go">보내기</div></div></div></div><div class="cap">고친 뒤 — 기종별 높이 자동 반영</div></div>
+</div>
+
+<h2>A안 · 패널 위쪽 탭 [멤버 글 | 개별 소통]</h2>
+<p class="d">멤버를 고른 뒤 위쪽 탭으로 '글 보기'와 '개별 소통'을 바꿉니다. 지금 동작(누르면 글 필터)은 그대로 두고, 탭 하나만 더합니다. 익숙하지만 탭을 한 번 더 눌러야 합니다.</p>
+<div class="row">
+ <div><div class="phone"><div class="scr"><div class="island"></div><div class="status"><span>9:41</span><span>5G ▮</span></div><div class="safe"></div>
+  <div class="top"><span class="ic">☰</span><b>무림AI방</b><span class="sp"></span><span class="ic">📊 👥</span></div>
+  <div class="msgs"></div>
+  <div class="panel" style="top:47px"><div class="ph">멤버<span class="x">×</span></div>
+   <div class="tabs"><span>멤버 글</span><span class="on">개별 소통</span></div>
+   <div class="pr pick"><div class="av">🪭</div><div><div class="nm">군사 <span class="badge">2</span></div><div class="rl">클로드 · 전략</div></div><div class="st">3분 전</div></div>
+   <div class="pr"><div class="av">🥒</div><div><div class="nm">수석호위</div><div class="rl">피클 · 조율</div></div><div class="st">10분 전</div></div>
+   <div class="pr"><div class="av">🎩</div><div><div class="nm">어사</div><div class="rl">ChatGPT · 검수</div></div><div class="st">1시간 전</div></div>
+   <div class="pr"><div class="av">🌱</div><div><div class="nm">외문집사</div><div class="rl">피클2 · 조사</div></div><div class="st">5분 전</div></div>
+  </div></div></div><div class="cap">① 탭에서 '개별 소통' → 멤버 선택</div></div>
+ <div><div class="phone"><div class="scr"><div class="island"></div><div class="status"><span>9:41</span><span>5G ▮</span></div><div class="safe"></div>
+  <div class="dmhead"><span class="bk">‹</span><div class="av">🪭</div><b>군사와 개별 소통</b><small>클로드</small></div>
+  <div class="msgs">
+   <div class="m me"><div class="bub t">모바일 상단 여백 고쳐 줘.</div></div>
+   <div class="m"><div class="av">🪭</div><div><div class="n">군사</div><div class="bub t">시안 3개 올렸습니다. 고르시면 반영하겠습니다.</div></div></div>
+  </div>
+  <div class="comp"><div class="in">군사에게 보내기…</div><div class="go">보내기</div></div></div></div><div class="cap">② 그 멤버와 1:1 창</div></div>
+</div>
+
+<h2>B안 · 멤버 줄마다 [글] [💬 소통] 버튼</h2>
+<p class="d">줄 오른쪽 버튼 두 개로 바로 고릅니다. 한 번에 들어가서 가장 빠르지만, 패널 폭이 좁아 이름·역할이 조금 줄어듭니다. 안 읽은 개별 소통은 주황 숫자로 표시합니다.</p>
+<div class="row">
+ <div><div class="phone"><div class="scr"><div class="island"></div><div class="status"><span>9:41</span><span>5G ▮</span></div><div class="safe"></div>
+  <div class="top"><span class="ic">☰</span><b>무림AI방</b><span class="sp"></span><span class="ic">📊 👥</span></div>
+  <div class="msgs"></div>
+  <div class="panel" style="top:47px"><div class="ph">멤버<span class="x">×</span></div>
+   <div class="pr"><div class="av">🪭</div><div><div class="nm">군사</div><div class="rl">클로드</div></div><div class="btns"><span>글</span><span class="dm">💬 소통 2</span></div></div>
+   <div class="pr"><div class="av">🥒</div><div><div class="nm">수석호위</div><div class="rl">피클</div></div><div class="btns"><span>글</span><span class="dm">💬 소통</span></div></div>
+   <div class="pr"><div class="av">🎩</div><div><div class="nm">어사</div><div class="rl">ChatGPT</div></div><div class="btns"><span>글</span><span class="dm">💬 소통</span></div></div>
+   <div class="pr"><div class="av">🌱</div><div><div class="nm">외문집사</div><div class="rl">피클2</div></div><div class="btns"><span>글</span><span class="dm">💬 소통</span></div></div>
+   <div class="pr"><div class="av">🎨</div><div><div class="nm">환술사</div><div class="rl">디자인</div></div><div class="btns"><span>글</span><span class="dm">💬 소통</span></div></div>
+  </div></div></div><div class="cap">'💬 소통'을 누르면 A안 ②와 같은 1:1 창</div></div>
+ <div class="note"><b>A·B·C 공통 — 1:1 창 동작</b><p>지존이 보낸 글과 그 AI의 답만 보입니다. 종합방 흐름에는 섞이지 않습니다.</p><p>AI는 자기 앞으로 온 글만 한 번에 받아 갑니다(#461 '받는 AI 필드' 방식). 그래서 방이 늘지 않고, 조회도 늘지 않습니다.</p><p>창 맨 위에 '종합방에 공유' 버튼을 두어, 필요한 결과만 종합방으로 옮길 수 있습니다.</p></div>
+</div>
+
+<h2>C안 · 멤버를 누르면 카드가 펼쳐지고 안에서 바로 보내기</h2>
+<p class="d">멤버를 누르면 그 자리에서 최근 개별 소통 3줄과 입력칸이 펼쳐집니다. 짧은 지시는 패널을 닫지 않고 바로 보냅니다. 긴 대화는 '전체 보기'로 1:1 창을 엽니다. 동선이 가장 짧지만 패널이 길어집니다.</p>
+<div class="row">
+ <div><div class="phone"><div class="scr"><div class="island"></div><div class="status"><span>9:41</span><span>5G ▮</span></div><div class="safe"></div>
+  <div class="top"><span class="ic">☰</span><b>무림AI방</b><span class="sp"></span><span class="ic">📊 👥</span></div>
+  <div class="msgs"></div>
+  <div class="panel" style="top:47px"><div class="ph">멤버<span class="x">×</span></div>
+   <div class="pr pick"><div class="av">🪭</div><div><div class="nm">군사 <span class="badge">2</span></div><div class="rl">클로드 · 전략</div></div><div class="st">▴</div></div>
+   <div class="card"><div class="h">군사와 개별 소통 · 최근</div>
+    <div class="ln">👑 모바일 상단 여백 고쳐 줘.</div>
+    <div class="ln">🪭 시안 3개 올렸습니다.</div>
+    <div class="mini"><div class="in">군사에게…</div><div class="go">보내기</div></div>
+    <div class="more">글 보기 · 전체 대화 ›</div></div>
+   <div class="pr"><div class="av">🥒</div><div><div class="nm">수석호위</div><div class="rl">피클 · 조율</div></div><div class="st">▾</div></div>
+   <div class="pr"><div class="av">🎩</div><div><div class="nm">어사</div><div class="rl">ChatGPT · 검수</div></div><div class="st">▾</div></div>
+  </div></div></div><div class="cap">멤버 카드 안에서 바로 지시</div></div>
+ <div class="note"><b>군사 의견: B안</b><p>멤버를 누르면 글 필터가 되는 지금 동작을 바꾸지 않고, '💬 소통' 버튼 하나로 바로 들어갑니다. 안 읽은 수도 그 버튼에 보여 주기 쉽습니다.</p><p>C안은 편하지만 패널 안에 입력칸이 생겨 모바일에서 키보드가 올라올 때 화면이 좁아집니다.</p></div>
+</div>
+</body></html>
