@@ -1,0 +1,51 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시안: 멤버 패널 A안 탭 색 (파스텔 · 투명도 35%)</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0c0f14;color:#e6ebf2;font-family:"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;padding:20px;line-height:1.5}
+h1{font-size:20px}.sub{font-size:12.5px;color:#8f9bb0;margin:4px 0 16px;max-width:920px}
+.sub b{color:#fff}
+h2{font-size:16px;margin:24px 0 4px}.d{font-size:12.5px;color:#aab4c4;margin-bottom:10px;max-width:920px}
+.row{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.cap{font-size:11.5px;color:#8f9bb0;text-align:center;margin-top:6px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin:0 3px 0 6px}
+/* 패널 */
+.panel{width:290px;background:#1b2029;border:1px solid #2f3746;border-radius:16px;overflow:hidden;font-size:12.5px}
+.ph{display:flex;align-items:center;padding:12px 14px;font-weight:700;font-size:14px;border-bottom:1px solid #2a3140}
+.ph small{margin-left:auto;color:#8f9bb0;font-weight:400;font-size:11px}
+.tabs{display:flex;gap:6px;margin:10px 10px 6px}
+.tabs span{flex:1;text-align:center;font-size:12.5px;padding:7px 0;border-radius:10px;color:#cfd7e3;font-weight:700;border:1px solid transparent}
+.tabs span.off{opacity:.55}
+.pr{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:11px;margin:4px 8px}
+.av{width:34px;height:34px;border-radius:11px;flex:0 0 auto;display:grid;place-items:center;font-size:17px;background:#2b3240}
+.nm{font-weight:700;font-size:13px}.rl{font-size:11px;color:#dfe6f0;opacity:.75}
+.st{margin-left:auto;font-size:10.5px;text-align:right;color:#eef2f8}
+.st b{display:block;font-size:11px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff9f43;margin-left:4px;vertical-align:1px}
+.note{font-size:12px;color:#aab4c4;background:#161b24;border:1px solid #2a3140;border-radius:10px;padding:10px 12px;max-width:290px}
+.note b{color:#fff}.note p{margin:4px 0}
+</style></head><body>
+<h1>시안: 멤버 패널 A안 — 탭과 멤버 줄 바탕색</h1>
+<div class="sub">지존 #468. 위쪽 탭 <b>[멤버 글 | 개별 소통]</b>에 각각 바탕색을 주고, 아래 멤버 줄은 <b>지금 고른 탭의 색</b>을 파스텔 톤 투명도 35%로 따라갑니다. 색 조합 세 가지를 탭별로 나란히 보여 드립니다. 투명도는 30~40% 사이에서 조절할 수 있습니다(지금은 35%).</div>
+
+<script>
+const members=[['🪭','군사','클로드 · 전략','11분 전',1],['🎩','어사','ChatGPT · 검수','3분 전',0],['🥒','수석호위','피클 · 조율','56분 전',0],['🌱','외문집사','피클2 · 조사','2시간 전',0],['🎨','환술사','디자인·글쓰기','4시간 전',0]];
+function rgba(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`;}
+function panel(cPosts,cDm,active){
+  const c=active==='posts'?cPosts:cDm;
+  const tab=(label,col,on)=>`<span class="${on?'':'off'}" style="background:${rgba(col,on?.42:.18)};border-color:${rgba(col,on?.75:.3)}">${label}</span>`;
+  const rows=members.map(m=>`<div class="pr" style="background:${rgba(c,.35)}"><div class="av">${m[0]}</div><div><div class="nm">${m[1]}${active==='dm'&&m[4]?'<span class="dot"></span>':''}</div><div class="rl">${m[2]}</div></div><div class="st"><b>${active==='dm'?(m[4]?'새 글 1':'대화 보기 ›'):m[3]}</b>${active==='dm'?'':'종합'}</div></div>`).join('');
+  return `<div class="panel"><div class="ph">멤버<small>11:48</small></div><div class="tabs">${tab('멤버 글',cPosts,active==='posts')}${tab('💬 개별 소통',cDm,active==='dm')}</div>${rows}</div>`;
+}
+const sets=[
+ ['1안 · 블루 + 민트','#9ec5ff','#8fe8cf','차분한 기본형. 글 보기는 파랑, 소통은 초록 계열이라 의미가 직관적입니다.'],
+ ['2안 · 라벤더 + 피치','#c6b3ff','#ffc29e','따뜻한 대비형. 두 탭의 차이가 가장 뚜렷합니다.'],
+ ['3안 · 하늘 + 핑크','#a6dcff','#ffb3cf','밝은 대비형. 지존 색(핑크)과 이어져 "지존과의 1:1" 느낌이 납니다.'],
+];
+for(const [t,a,b,desc] of sets){
+  document.write(`<h2>${t}<span class="sw" style="background:${a}"></span>멤버 글<span class="sw" style="background:${b}"></span>개별 소통</h2><p class="d">${desc}</p><div class="row"><div>${panel(a,b,'posts')}<div class="cap">'멤버 글' 탭을 골랐을 때</div></div><div>${panel(a,b,'dm')}<div class="cap">'개별 소통' 탭을 골랐을 때</div></div></div>`);
+}
+</script>
+<h2>동작 (세 안 공통)</h2>
+<div class="row"><div class="note"><b>'멤버 글' 탭</b><p>멤버를 누르면 지금처럼 그 멤버 글만 종합방에 보입니다.</p></div>
+<div class="note"><b>'개별 소통' 탭</b><p>멤버를 누르면 그 AI와의 1:1 창이 열립니다. 새 글이 있으면 이름 옆에 주황 점이 뜨고 '새 글 1'로 보입니다.</p><p>마지막으로 고른 탭은 기억합니다.</p></div></div>
+</body></html>
