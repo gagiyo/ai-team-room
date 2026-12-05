@@ -112,11 +112,13 @@
  *    (예전에는 새 Worker 인스턴스마다 메모리 캐시가 비어 전체 집계를 한 뒤에야 304 를 줬다.)
  *  - v1.18.1 ETag 약한 비교: Cloudflare 가 ETag 를 W/"..." 로 바꿔 보내서, 돌아온 If-None-Match 가 한 번도 맞지 않았다
  *    (운영 304 = 0건). W/ 를 떼고 비교한다. 화면·폴러의 ETag 304 가 이제야 실제로 동작한다.
+ *  - v1.18.2 (1단계-2) 안건 조회: agenda 열 null 을 한 번 채우고(app_meta agenda_backfill_v1), (agenda,id) 인덱스로
+ *    agenda = 1 행만 읽는다. 새 글은 0/1 로 저장, 고친 본문에 [안건]이 새로 생기면 1 로 바꾼다(예전 판정 유지).
  */
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.18.1'; // 2026-12-05 ETag 약한 비교(W/) — 운영에서 304 가 안 나던 문제
+const SERVER_VERSION = '1.18.2'; // 2026-12-05 #540 1단계-2 안건 조회 인덱스화(agenda 열 backfill)
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
@@ -1325,7 +1327,7 @@ async function postMessageInner(env, slug, payload, principal) {
       : 0
     : looksLikeAgenda(content)
       ? 1
-      : null;
+      : 0; // #540 1단계-2: 0 으로 저장해 안건 조회가 agenda 인덱스만 보게 한다(예전 null = 본문 표시로 판정)
   const approvalOk = await ensureApprovalSchema(env);
 
   const fields = ['room_slug', 'sender', 'content', 'reply_to_id', 'attachment_id'];
@@ -1404,7 +1406,18 @@ async function findMessage(env, slug, id) {
 }
 
 async function updateMessage(env, slug, id, content) {
+  // 고치기 전 본문 — [안건] 표시가 새로 생겼는지 보려고 (#540 1단계-2)
+  let before = null;
+  try {
+    before = await env.DB.prepare('select content, agenda from messages where id = ?').bind(id).first();
+  } catch (e) {
+    before = null;
+  }
   await env.DB.prepare('update messages set content = ? where id = ?').bind(content, id).run();
+  // 예전에는 agenda 가 null 이면 본문 표시로 판정해서, 고친 본문에 [안건]이 생기면 안건이 됐다. 그 동작을 유지한다.
+  if (before && looksLikeAgenda(content) && !looksLikeAgenda(before.content) && Number(before.agenda) !== 1) {
+    await env.DB.prepare('update messages set agenda = 1 where id = ?').bind(id).run().catch(() => {});
+  }
   await bumpVersion(env);
   const row = await findMessage(env, slug, id);
   const messages = [decorate(row)];
@@ -1656,6 +1669,48 @@ async function setDecision(env, slug, id, decision, principal) {
 // 왼쪽 프레임 요약 — 방 하나(또는 모든 방)의 안건과 결정 상태.
 //  결정(승인/미승인)은 새 메시지를 만들지 않으므로, 사이드바 요약과 AI 확인용으로 이 목록을 쓴다.
 //  agenda 열이 붙기 전의 예전 글도 [안건] 같은 본문 표시로 잡히도록, 최근 글도 함께 훑어 JS 판정으로 거른다.
+/* agenda 열 한 번 채우기 (#540 1단계-2)
+   null(본문 표시로 판정하던 예전 글)을 지금 판정값 1/0 으로 저장하고 (agenda, id) 인덱스를 만든다.
+   app_meta 'agenda_backfill_v1' = 1 로 한 번만 한다. 실패하면 false — 안건 조회는 예전 방식으로 돈다. */
+const agendaFillReady = new WeakMap();
+function backfillAgendaColumn(env) {
+  if (!env || !env.DB) return Promise.resolve(false);
+  if (agendaFillReady.has(env)) return agendaFillReady.get(env);
+  const p = (async () => {
+    try {
+      await ensureMetaTable(env);
+      const done = await env.DB.prepare('select v from app_meta where k = ?').bind('agenda_backfill_v1').first();
+      if (!done || Number(done.v) !== 1) {
+        const res = await env.DB.prepare('select id, content from messages where agenda is null').all();
+        const yes = [];
+        const no = [];
+        for (const r of (res && res.results) || []) (looksLikeAgenda(r.content) ? yes : no).push(r.id);
+        const chunk = (ids, val) => {
+          const out = [];
+          for (let i = 0; i < ids.length; i += 80) {
+            const part = ids.slice(i, i + 80);
+            out.push(
+              env.DB.prepare(`update messages set agenda = ? where agenda is null and id in (${part.map(() => '?').join(',')})`).bind(val, ...part)
+            );
+          }
+          return out;
+        };
+        const stmts = [...chunk(yes, 1), ...chunk(no, 0)];
+        for (const st of stmts) await st.run();
+        await env.DB.prepare('insert into app_meta (k, v) values (?, 1) on conflict(k) do update set v = 1').bind('agenda_backfill_v1').run();
+        if (yes.length) await bumpVersion(env);
+      }
+      await env.DB.prepare('create index if not exists idx_messages_agenda on messages (agenda, id)').run();
+      return true;
+    } catch (e) {
+      agendaFillReady.delete(env);
+      return false;
+    }
+  })();
+  agendaFillReady.set(env, p);
+  return p;
+}
+
 async function listAgendas(env, options) {
   const opts = options || {};
   const ok = await ensureApprovalSchema(env);
@@ -1671,22 +1726,39 @@ async function listAgendas(env, options) {
   const roomClause = room ? ' and m.room_slug = ?' : '';
   const discardClause = (await ensureDiscardColumns(env)) ? ' or m.discarded_at is not null' : '';
   await ensureAgendaNoColumn(env);
-  const decided = await env.DB.prepare(
-    `${SELECT}
-      where (m.agenda = 1 or m.approved_at is not null or m.rejected_at is not null or m.held_at is not null${discardClause})${hidden}${roomClause}
-      order by m.id desc limit ?`
-  )
-    .bind(...(room ? [room, scan] : [scan]))
-    .all();
-  const recent = await env.DB.prepare(
-    `${SELECT}
-      where 1 = 1${hidden}${roomClause}
-      order by m.id desc limit ?`
-  )
-    .bind(...(room ? [room, scan] : [scan]))
-    .all();
+  // #540 1단계-2: agenda 열을 한 번 채워(backfill) 두고 agenda = 1 인 행만 인덱스로 읽는다.
+  //   예전: 결정된 글 최대 600행 + 최근 글 600행을 매번 두 번 훑었다(글이 늘수록 커짐).
+  const filled = await backfillAgendaColumn(env);
+  let rowsAll;
+  if (filled) {
+    const res = await env.DB.prepare(
+      `${SELECT}
+        where m.agenda = 1${hidden}${roomClause}
+        order by m.id desc limit ?`
+    )
+      .bind(...(room ? [room, 1000] : [1000]))
+      .all();
+    rowsAll = res.results || [];
+  } else {
+    // backfill 전(또는 실패)에는 예전 방식 그대로
+    const decided = await env.DB.prepare(
+      `${SELECT}
+        where (m.agenda = 1 or m.approved_at is not null or m.rejected_at is not null or m.held_at is not null${discardClause})${hidden}${roomClause}
+        order by m.id desc limit ?`
+    )
+      .bind(...(room ? [room, scan] : [scan]))
+      .all();
+    const recent = await env.DB.prepare(
+      `${SELECT}
+        where 1 = 1${hidden}${roomClause}
+        order by m.id desc limit ?`
+    )
+      .bind(...(room ? [room, scan] : [scan]))
+      .all();
+    rowsAll = [...(decided.results || []), ...(recent.results || [])];
+  }
   const byId = new Map();
-  for (const row of [...(decided.results || []), ...(recent.results || [])]) {
+  for (const row of rowsAll) {
     if (!byId.has(row.id)) byId.set(row.id, row);
   }
   const all = [...byId.values()].map(decorate).filter((m) => m.agenda && !m.deleted);
