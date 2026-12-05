@@ -110,11 +110,13 @@
  *  - v1.18.0 (1단계-1) ETag 조기 304: /api/rooms · /api/agents · /api/members · /api/agendas · /api/inbox ·
  *    /api/project-stages 가 If-None-Match 를 받으면 상태 버전 1행만 읽고, 그대로면 목록 계산 전에 304.
  *    (예전에는 새 Worker 인스턴스마다 메모리 캐시가 비어 전체 집계를 한 뒤에야 304 를 줬다.)
+ *  - v1.18.1 ETag 약한 비교: Cloudflare 가 ETag 를 W/"..." 로 바꿔 보내서, 돌아온 If-None-Match 가 한 번도 맞지 않았다
+ *    (운영 304 = 0건). W/ 를 떼고 비교한다. 화면·폴러의 ETag 304 가 이제야 실제로 동작한다.
  */
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.18.0'; // 2026-12-05 #540 1단계-1 ETag 조기 304
+const SERVER_VERSION = '1.18.1'; // 2026-12-05 ETag 약한 비교(W/) — 운영에서 304 가 안 나던 문제
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
@@ -546,7 +548,11 @@ function ifNoneMatch(request, etag) {
   if (!raw) return false;
   const want = String(raw).trim();
   if (want === '*') return true;
-  return want.split(',').map((s) => s.trim()).indexOf(etag) !== -1;
+  // Cloudflare 는 압축해서 보낼 때 ETag 를 약한 형태(W/"...")로 바꾼다. 브라우저·폴러는 그 값을 그대로 돌려보내므로
+  // W/ 를 떼고 비교한다(약한 비교). 이게 없어서 운영에서는 304 가 한 번도 나지 않았다(2026-12-05 확인).
+  const strip = (x) => x.trim().replace(/^W\//i, '');
+  const mine = strip(etag);
+  return want.split(',').map(strip).indexOf(mine) !== -1;
 }
 
 // ETag 조기 304 (#540 1단계-1) — If-None-Match 가 있으면 상태 버전 1행만 읽고, 그대로면 계산 전에 304.
