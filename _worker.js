@@ -105,11 +105,16 @@
  *  - 화면: 멤버 패널의 AI 줄마다 [글] [💬 소통] 버튼(B안). 아이폰 상단 안전 영역 여백.
  *  - v1.17.2 (지존 #468·#474): B안 버튼을 A안 탭 [멤버 글 | 💬 개별 소통]으로 바꿈. 색 1안(블루+민트),
  *    멤버 줄은 고른 탭 색 투명도 20%. 화면만 바뀌었다.
+ *
+ * 2026-12-05 D1 rows_read 절감 1단계 (안건 15번 #540 · 지존 승인, 군사 #542)
+ *  - v1.18.0 (1단계-1) ETag 조기 304: /api/rooms · /api/agents · /api/members · /api/agendas · /api/inbox ·
+ *    /api/project-stages 가 If-None-Match 를 받으면 상태 버전 1행만 읽고, 그대로면 목록 계산 전에 304.
+ *    (예전에는 새 Worker 인스턴스마다 메모리 캐시가 비어 전체 집계를 한 뒤에야 304 를 줬다.)
  */
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.17.2'; // 2026-12-04 멤버 패널 A안 탭 [멤버 글 | 개별 소통] · 색 1안 · 투명도 20%
+const SERVER_VERSION = '1.18.0'; // 2026-12-05 #540 1단계-1 ETag 조기 304
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
@@ -542,6 +547,24 @@ function ifNoneMatch(request, etag) {
   const want = String(raw).trim();
   if (want === '*') return true;
   return want.split(',').map((s) => s.trim()).indexOf(etag) !== -1;
+}
+
+// ETag 조기 304 (#540 1단계-1) — If-None-Match 가 있으면 상태 버전 1행만 읽고, 그대로면 계산 전에 304.
+//   예전에는 Worker 인스턴스 메모리 캐시가 비어 있으면(새 인스턴스) 목록을 다 계산한 뒤에야 304 를 줬다.
+async function earlyNotModified(env, request, tag) {
+  let raw = null;
+  try {
+    raw = request && request.headers ? request.headers.get('if-none-match') : null;
+  } catch (e) {
+    raw = null;
+  }
+  if (!raw) return null;
+  const v = await stateVersion(env);
+  const etag = etagFor(v, tag);
+  if (etag && ifNoneMatch(request, etag)) {
+    return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store', ...CORS } });
+  }
+  return null;
 }
 
 // 캐시된 응답 + ETag. 화면이 같은 ETag 를 보내 오면 본문 없이 304 로 답한다.
@@ -3077,11 +3100,15 @@ async function handleApi(request, env, url) {
   }
 
   if (parts[1] === 'agents' && method === 'GET') {
+    const nm = await earlyNotModified(env, request, 'members');
+    if (nm) return nm;
     const { version, data } = await cachedView(env, 'members', () => membersPayload(env));
     return viewResponse(request, { ...data, server_time: new Date().toISOString() }, version, 'members');
   }
 
   if (parts[1] === 'members' && method === 'GET') {
+    const nm = await earlyNotModified(env, request, 'members');
+    if (nm) return nm;
     const { version, data } = await cachedView(env, 'members', () => membersPayload(env));
     return viewResponse(request, { ...data, server_time: new Date().toISOString() }, version, 'members');
   }
@@ -3141,6 +3168,8 @@ async function handleApi(request, env, url) {
 
   if (parts[1] === 'rooms' && parts.length === 2 && method === 'GET') {
     // 바뀐 게 없으면(상태 버전 그대로) 캐시 그대로 — messages 스캔 없음. 화면이 ETag 를 보내면 304.
+    const nm = await earlyNotModified(env, request, 'rooms');
+    if (nm) return nm;
     const { version, data } = await cachedView(env, 'rooms', () => roomList(env));
     return viewResponse(request, { ok: true, rooms: data }, version, 'rooms');
   }
@@ -3168,6 +3197,8 @@ async function handleApi(request, env, url) {
     const limit = clampInt(url.searchParams.get('limit'), 200, 1, 500);
     const decisionParam = (url.searchParams.get('decision') || 'all').trim();
     const agendaKey = 'agendas:' + (room || '*') + ':' + limit + ':' + decisionParam;
+    const nmAgenda = await earlyNotModified(env, request, agendaKey);
+    if (nmAgenda) return nmAgenda;
     const cachedAgendas = await cachedView(env, agendaKey, () => listAgendas(env, { room, limit, decision: decisionParam }));
     const out = cachedAgendas.data;
     if (out.error) return json({ ok: false, error: 'unavailable', message: out.error }, out.status || 503);
@@ -3434,6 +3465,8 @@ async function handleApi(request, env, url) {
     if (parts.length === 2) {
       if (method !== 'GET') return json({ ok: false, error: 'method_not_allowed' }, 405, { allow: 'GET, OPTIONS' });
       if (!isSovereign(principal)) return json({ ok: false, error: 'forbidden', message: '전체 요약은 지존만 볼 수 있습니다.' }, 403);
+      const nmSum = await earlyNotModified(env, request, 'inbox-summary');
+      if (nmSum) return nmSum;
       const view = await cachedView(env, 'inbox-summary', async () => {
         const r = await env.DB.prepare(
           `select to_agent as agent, max(id) as last_id,
@@ -3457,6 +3490,8 @@ async function handleApi(request, env, url) {
     if (method === 'GET') {
       const after = Math.max(0, parseInt(url.searchParams.get('after') || '0', 10) || 0);
       const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '50', 10) || 50, 1), 200);
+      const nmInbox = await earlyNotModified(env, request, 'inbox-' + agent + '-' + after + '-' + limit);
+      if (nmInbox) return nmInbox;
       const view = await cachedView(env, 'inbox-' + agent + '-' + after + '-' + limit, async () => {
         const { messages, latest } = await listInbox(env, agent, after, limit);
         return { ok: true, agent, messages, latest_id: latest };
@@ -3486,6 +3521,8 @@ async function handleApi(request, env, url) {
   if (parts[1] === 'project-stages' && parts.length === 2) {
     await ensureAuthTables(env);
     if (method === 'GET') {
+      const nmStages = await earlyNotModified(env, request, 'project-stages');
+      if (nmStages) return nmStages;
       const view = await cachedView(env, 'project-stages', async () => {
         try {
           const r = await env.DB.prepare('select name, stage, set_by, set_at from project_stages order by name').all();
