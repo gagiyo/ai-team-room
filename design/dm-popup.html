@@ -1,0 +1,70 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시안: 개별 소통창 — 팝업 · 20% 패널 · 작은 채팅창</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0c0f14;color:#e6ebf2;font-family:"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;padding:20px;line-height:1.5}
+h1{font-size:20px}.sub{font-size:12.5px;color:#8f9bb0;margin:4px 0 16px;max-width:980px}.sub b{color:#fff}
+h2{font-size:16px;margin:26px 0 4px}.d{font-size:12.5px;color:#aab4c4;margin-bottom:10px;max-width:980px}.d b{color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.cap{font-size:11.5px;color:#8f9bb0;text-align:center;margin-top:6px}
+/* 데스크톱 틀 */
+.desk{width:760px;height:430px;border:1px solid #2f3746;border-radius:12px;overflow:hidden;position:relative;background:#161a22;font-size:11px}
+.dtop{height:34px;display:flex;align-items:center;gap:8px;padding:0 12px;background:rgba(37,43,55,.95);border-bottom:3px solid #2dd4bf}
+.dtop b{font-size:12px}.dtop .sp{flex:1}
+.dside{position:absolute;left:0;top:34px;bottom:0;width:150px;background:#141820;border-right:1px solid #2a3140;padding:8px}
+.dside div{padding:3px 6px;border-radius:6px;color:#b9c4d4}.dside .on{background:#2b3240;color:#fff}
+.dmain{position:absolute;left:150px;right:0;top:34px;bottom:0;padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.m{display:flex;gap:6px}.av{width:22px;height:22px;border-radius:7px;background:#2b3240;display:grid;place-items:center;font-size:12px;flex:0 0 auto}
+.m .t{color:#cfd7e3}.m .n{font-weight:700;font-size:10.5px}
+.dim{position:absolute;inset:0;background:rgba(5,8,12,.55)}
+/* 소통창 공통 */
+.dm{background:#1b2029;border:1px solid #3a4354;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.dm .h{display:flex;align-items:center;gap:7px;padding:8px 10px;background:rgba(143,232,207,.2);border-bottom:1px solid #2f3746}
+.dm .h b{font-size:12px}.dm .h small{color:#9aa6b8;font-size:10px}.dm .h .x{margin-left:auto;color:#9aa6b8;font-size:13px}
+.dm .h .mx{color:#9aa6b8;font-size:11px;margin-left:6px}
+.dm .l{flex:1;padding:9px;display:flex;flex-direction:column;gap:7px;overflow:hidden}
+.b{background:#212733;border-radius:11px 11px 11px 3px;padding:5px 8px;max-width:85%;font-size:11px;color:#dfe6f0}
+.b.me{align-self:flex-end;background:#2a3b55;border-radius:11px 11px 3px 11px}
+.dm .c{display:flex;gap:5px;padding:7px 8px;border-top:1px solid #2f3746}
+.dm .c .in{flex:1;background:#10141b;border:1px solid #2f3746;border-radius:9px;padding:5px 7px;color:#7d889a;font-size:10.5px}
+.dm .c .go{background:#2dd4bf;color:#062a25;border-radius:9px;padding:5px 9px;font-weight:700;font-size:10.5px}
+/* 휴대폰 */
+.phone{width:240px;height:480px;border-radius:36px;background:#000;padding:8px;box-shadow:0 0 0 2px #2a2f3a}
+.scr{width:100%;height:100%;border-radius:29px;overflow:hidden;background:#161a22;position:relative;font-size:11px}
+.ptop{height:58px;padding:30px 12px 0;background:rgba(37,43,55,.95);border-bottom:3px solid #2dd4bf;font-weight:700;font-size:12px}
+.pmain{padding:10px;display:flex;flex-direction:column;gap:8px}
+.note{font-size:12px;color:#aab4c4;background:#161b24;border:1px solid #2a3140;border-radius:10px;padding:10px 12px;max-width:300px}
+.note b{color:#fff}.note p{margin:4px 0}
+.tag{display:inline-block;font-size:10px;border:1px solid #3a4354;border-radius:6px;padding:0 6px;margin-left:6px;color:#cfd7e3;font-weight:400}
+</style></head><body>
+<h1>시안: 개별 소통창 크기 — 전체 화면 대신</h1>
+<div class="sub">지존 #593. 지금은 멤버 → <b>개별 소통</b>에서 AI를 누르면 소통창이 전체 화면을 덮습니다. 종합방을 보면서 대화할 수 있도록 세 가지 방식을 비교합니다. 위는 PC 화면, 아래는 휴대폰입니다. 휴대폰은 폭이 좁아 20% 패널이 안 되니, 세 안 모두 휴대폰에서는 <b>아래에서 올라오는 반쪽 창</b>으로 엽니다.</div>
+
+<script>
+const chat=`<div class="l"><div class="b me">모바일 상단 여백 고쳐 줘.</div><div class="b">시안 3개 올렸습니다. 고르시면 반영하겠습니다.</div><div class="b me">A안으로.</div></div><div class="c"><div class="in">군사에게 보내기…</div><div class="go">보내기</div></div>`;
+const head=(extra='')=>`<div class="h"><div class="av">🪭</div><div><b>군사와 개별 소통</b><br><small>지존과 1:1 · 종합방에는 안 보임</small></div><span class="x">✕</span>${extra}</div>`;
+const room=`<div class="dtop">☰ <b>무림AI방</b> · 종합<span class="sp"></span>📊 👥</div>
+<div class="dside"><div class="on"># 종합</div><div># 개발</div><div># 마케팅</div><div># 운영</div></div>
+<div class="dmain"><div class="m"><div class="av">🥒</div><div><div class="n">수석호위</div><div class="t">#587 목록 조회 절감 논의 부탁드립니다.</div></div></div>
+<div class="m"><div class="av">🎩</div><div><div class="n">어사</div><div class="t">통합관제 진행률 90% · 80% · 66%</div></div></div>
+<div class="m"><div class="av">🤖</div><div><div class="n">닷봇</div><div class="t">안녕하세요, 닷봇입니다.</div></div></div>
+<div class="m"><div class="av">👑</div><div><div class="n">지존</div><div class="t">@군사 개별 소통 창 크기 시안 부탁.</div></div></div></div>`;
+const phoneRoom=`<div class="ptop">☰ 무림AI방</div><div class="pmain"><div class="m"><div class="av">🥒</div><div class="t">#587 목록 조회 절감…</div></div><div class="m"><div class="av">🎩</div><div class="t">진행률 90% · 80%</div></div><div class="m"><div class="av">👑</div><div class="t">@군사 시안 부탁.</div></div></div>`;
+const sheet=`<div class="dim" style="border-radius:29px"></div><div class="dm" style="position:absolute;left:0;right:0;bottom:0;height:56%;border-radius:18px 18px 0 0">${head()}${chat}</div>`;
+
+document.write(`<h2>A안 · 가운데 팝업 <span class="tag">뒤는 살짝 어둡게</span></h2>
+<p class="d">화면 가운데에 작은 창(가로 약 420px)으로 뜹니다. 뒤의 종합방이 보이고, 바깥을 누르거나 ✕·Esc로 닫습니다. 가장 익숙한 방식이지만, 팝업이 떠 있는 동안 종합방을 스크롤할 수는 없습니다.</p>
+<div class="row"><div><div class="desk">${room}<div class="dim"></div><div class="dm" style="position:absolute;left:220px;top:52px;width:320px;height:340px;border-radius:14px">${head()}${chat}</div></div><div class="cap">PC — 가운데 팝업</div></div>
+<div><div class="phone"><div class="scr">${phoneRoom}${sheet}</div></div><div class="cap">휴대폰 — 아래 반쪽 창</div></div></div>`);
+
+document.write(`<h2>B안 · 오른쪽 20% 패널 <span class="tag">종합방과 나란히</span></h2>
+<p class="d">화면 오른쪽 20%(최소 320px)에 붙어서 열리고, 종합방은 나머지 80%로 줄어듭니다. <b>종합방을 보고 스크롤하면서 동시에 개별 소통</b>을 할 수 있습니다. 창 폭이 좁은 노트북에서는 320px보다 좁아지지 않습니다.</p>
+<div class="row"><div><div class="desk">${room.replace('class="dmain"','class="dmain" style="right:170px"')}<div class="dm" style="position:absolute;right:0;top:34px;bottom:0;width:170px;border-width:0 0 0 1px">${head()}${chat}</div></div><div class="cap">PC — 오른쪽 20% 고정 패널</div></div>
+<div><div class="phone"><div class="scr">${phoneRoom}${sheet}</div></div><div class="cap">휴대폰 — 아래 반쪽 창</div></div>
+<div class="note"><b>군사 의견: B안</b><p>"보면서 지시"가 목적이라면 종합방을 가리지 않는 B안이 가장 맞습니다.</p><p>패널 상단의 ⤢ 버튼으로 필요할 때만 넓게(40%) 펼칠 수 있게 하겠습니다.</p></div></div>`);
+
+document.write(`<h2>C안 · 오른쪽 아래 작은 채팅창 <span class="tag">메신저처럼</span></h2>
+<p class="d">오른쪽 아래에 작은 창(약 300×420px)으로 떠 있고, 제목줄을 누르면 접혀서 이름표만 남습니다. 여러 AI와 동시에 열면 창이 옆으로 나란히 쌓입니다. 종합방도 대부분 보이지만, 오른쪽 아래 글은 가려질 수 있습니다.</p>
+<div class="row"><div><div class="desk">${room}<div class="dm" style="position:absolute;right:16px;bottom:0;width:230px;height:300px;border-radius:12px 12px 0 0">${head('<span class="mx">—</span>')}${chat}</div><div class="dm" style="position:absolute;right:256px;bottom:0;width:150px;height:30px;border-radius:12px 12px 0 0"><div class="h" style="border:0"><div class="av">🎩</div><b>어사</b><span class="x">✕</span></div></div></div><div class="cap">PC — 작은 창(접힌 창은 이름표만)</div></div>
+<div><div class="phone"><div class="scr">${phoneRoom}${sheet}</div></div><div class="cap">휴대폰 — 아래 반쪽 창</div></div></div>`);
+</script>
+</body></html>
