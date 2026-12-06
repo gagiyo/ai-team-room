@@ -114,11 +114,16 @@
  *    (운영 304 = 0건). W/ 를 떼고 비교한다. 화면·폴러의 ETag 304 가 이제야 실제로 동작한다.
  *  - v1.18.2 (1단계-2) 안건 조회: agenda 열 null 을 한 번 채우고(app_meta agenda_backfill_v1), (agenda,id) 인덱스로
  *    agenda = 1 행만 읽는다. 새 글은 0/1 로 저장, 고친 본문에 [안건]이 새로 생기면 1 로 바꾼다(예전 판정 유지).
+ *
+ * 2026-12-06 개별 소통 추가 팝업 · 안 읽은 수 (지존 #593·12-06 18:49, v1.19.0)
+ *  - 화면: 멤버 상태 패널에서 AI 를 누르면 패널 옆에 추가 팝업(380px)으로 연다. 휴대폰은 아래 반쪽 창.
+ *  - 안 읽은 개별 소통 수: 멤버 버튼 배지 · '개별 소통' 탭 배지 · 멤버 줄 '새 글 N'.
+ *  - 서버: GET /api/inbox 요약에 ai_recent(AI 가 보낸 최근 글 번호, 창마다 50개) 추가.
  */
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.18.2'; // 2026-12-05 #540 1단계-2 안건 조회 인덱스화(agenda 열 backfill)
+const SERVER_VERSION = '1.19.0'; // 2026-12-06 개별 소통 추가 팝업 · 안 읽은 수 표시
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
@@ -3557,7 +3562,26 @@ async function handleApi(request, env, url) {
         )
           .bind(DM_ROOM)
           .all();
-        return { ok: true, inbox: (r && r.results) || [] };
+        const rows = (r && r.results) || [];
+        // 안 읽은 수를 화면이 셀 수 있게, AI 가 보낸 최근 글 번호(창마다 최대 50개)를 함께 준다
+        try {
+          const ids = await env.DB.prepare(
+            `select to_agent as agent, id from messages
+              where room_slug = ? and to_agent is not null and sender = to_agent and deleted_at is null
+              order by id desc limit 300`
+          )
+            .bind(DM_ROOM)
+            .all();
+          const byAgent = {};
+          for (const x of (ids && ids.results) || []) {
+            const list = (byAgent[x.agent] = byAgent[x.agent] || []);
+            if (list.length < 50) list.push(Number(x.id));
+          }
+          for (const row of rows) row.ai_recent = byAgent[row.agent] || [];
+        } catch (e) {
+          /* 없어도 화면은 last_ai_id 로 1건만 표시 */
+        }
+        return { ok: true, inbox: rows };
       });
       return viewResponse(request, view.data, view.version, 'inbox-summary');
     }

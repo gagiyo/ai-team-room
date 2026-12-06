@@ -323,9 +323,23 @@
   .prow .ndot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff9f43;margin-left:2px}
   .prow .pstate b.dmnew{color:#ffb870}
   /* 개별 소통창 */
-  .dmview{position:fixed;inset:0;z-index:60;background:var(--bg, #161a22);display:flex;flex-direction:column}
+  /* 개별 소통창 — 멤버 상태 패널 옆에 뜨는 추가 팝업 (#593·지존 12-06). 휴대폰은 아래에서 올라오는 반쪽 창 */
+  .dmview{position:fixed;z-index:50;background:#1b2029;display:flex;flex-direction:column;border:1px solid #3a4354;
+    box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden;
+    top:72px;right:var(--dm-right, 12px);width:380px;height:min(560px, calc(100vh - 96px));border-radius:14px}
   .dmview[hidden]{display:none}
-  .dmview .dmhead{display:flex;align-items:center;gap:10px;padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top, 0px));border-bottom:1px solid var(--line);background:rgba(37,43,55,.95)}
+  @media (max-width:760px){
+    .dmview{left:0;right:0;bottom:0;top:auto;width:auto;height:64vh;border-radius:18px 18px 0 0;z-index:60}
+  }
+  .dmview .dmhead{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);background:rgba(143,232,207,.2)}
+  .dmview .dmhead .dmclose{margin-left:auto}
+  .dmview .dmlist{max-width:none}
+  .dmview .dmcomp{max-width:none;padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px))}
+  /* 안 읽은 개별 소통 표시 — 멤버 버튼·탭·멤버 줄 */
+  .members-btn{position:relative}
+  .members-btn .mbadge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#ff9f43;color:#1a1206;font-size:11px;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--bg, #161a22)}
+  .members-btn .mbadge[hidden]{display:none}
+  .ptabs .tbadge{display:inline-block;min-width:17px;height:17px;line-height:17px;margin-left:5px;border-radius:9px;background:#ff9f43;color:#1a1206;font-size:10.5px;font-weight:800;padding:0 4px}
   .dmview .dmhead button{background:transparent;border:0;color:var(--muted);font-size:22px;line-height:1;padding:0 4px;cursor:pointer}
   .dmview .dmhead .pav{flex:0 0 32px;width:32px;height:32px;border-radius:10px;position:relative;overflow:hidden;display:grid;place-items:center;background:#333b4a;font-size:16px}
   .dmview .dmhead .pav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -667,7 +681,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.18.2</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.19.0</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -686,6 +700,7 @@
         <button class="members-btn usage-btn" id="usageBtn" aria-label="AI 사용량 보기" title="AI 사용량 (지존 PC에서 올린 값)"><span>📊</span><span class="ublabel">사용량</span></button>
         <button class="members-btn" id="membersBtn" aria-label="멤버 상태 열기">
           <span class="stack" id="membersStack"></span><span>멤버</span>
+          <span class="mbadge" id="membersBadge" hidden></span>
         </button>
         <span class="pill live" id="livePill">실시간 · 5초</span>
       </div>
@@ -768,9 +783,9 @@
 
 <section class="dmview" id="dmView" hidden aria-label="개별 소통창">
   <div class="dmhead">
-    <button type="button" id="dmBack" aria-label="닫기">‹</button>
     <span class="pav" id="dmAv"></span>
     <div><b id="dmName"></b><br><small id="dmSub">지존과 1:1 · 종합방에는 보이지 않습니다</small></div>
+    <button type="button" class="dmclose" id="dmBack" aria-label="닫기" title="닫기 (Esc)">✕</button>
   </div>
   <div class="dmlist" id="dmList"></div>
   <div class="dmcomp">
@@ -1586,6 +1601,7 @@
       '</div>';
     var tab = memberTab();
     elMemberList.className = 'plist tab-' + tab;
+    renderDmBadges();
     Array.prototype.forEach.call(document.querySelectorAll('[data-ptab]'), function(b){
       var on = b.getAttribute('data-ptab') === tab;
       b.classList.toggle('on', on);
@@ -1615,7 +1631,7 @@
           avatarHtml(m.name, m.emoji, m.avatar, 'pav') +
           '<div class="pinfo"><div class="pname">' + nameHtml(m.name, m.role) + '<span>' + esc(m.emoji || '') + '</span></div>' +
           '<div class="prole">' + role + '</div></div>' +
-          '<div class="pstate"><b' + (dmUnread(m.name) ? ' class="dmnew">새 글 <span class="ndot" aria-label="새 글"></span>' : '>대화 보기 ›') + '</b></div>' +
+          '<div class="pstate"><b' + (dmUnread(m.name) ? ' class="dmnew">새 글 ' + dmUnreadCount(m.name) + ' <span class="ndot" aria-label="새 글"></span>' : '>대화 보기 ›') + '</b></div>' +
           '</div>';
       }
       return '<div class="prow' + (picked ? ' picked' : '') + '" role="button" tabindex="0" data-mname="' + esc(m.name) + '" title="' + esc(picked ? '눌러서 모든 글 보기' : '눌러서 ' + m.name + ' 글만 보기') + '">' +
@@ -1695,9 +1711,25 @@
     s[agent] = id;
     try { localStorage.setItem(DM_SEEN_KEY, JSON.stringify(s)); } catch(e){}
   }
-  function dmUnread(agent){
+  function dmUnreadCount(agent){
     var row = state.inbox[agent];
-    return !!(row && row.last_ai_id && row.last_ai_id > (dmSeen()[agent] || 0));
+    if (!row) return 0;
+    var seen = dmSeen()[agent] || 0;
+    if (row.ai_recent && row.ai_recent.length) return row.ai_recent.filter(function(id){ return id > seen; }).length;
+    return row.last_ai_id && row.last_ai_id > seen ? 1 : 0;
+  }
+  function dmUnread(agent){ return dmUnreadCount(agent) > 0; }
+  function dmUnreadTotal(){
+    var n = 0;
+    Object.keys(state.inbox || {}).forEach(function(a){ if (a !== state.dm.agent) n += dmUnreadCount(a); });
+    return n;
+  }
+  function renderDmBadges(){
+    var n = dmUnreadTotal();
+    var b = $('membersBadge');
+    if (b){ b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); b.title = '안 읽은 개별 소통 ' + n + '건'; }
+    var t = document.querySelector('[data-ptab="dm"]');
+    if (t) t.innerHTML = '💬 개별 소통' + (n ? '<span class="tbadge">' + n + '</span>' : '');
   }
   function loadInboxSummary(){
     return api('/api/inbox', {etag:true}).then(function(d){
@@ -1705,6 +1737,7 @@
       var map = {};
       (d.inbox || []).forEach(function(r){ if (r && r.agent) map[r.agent] = r; });
       state.inbox = map;
+      renderDmBadges();
       if (!elPanel.hidden) renderMembers();
     }).catch(function(){});
   }
@@ -1745,6 +1778,8 @@
       d.messages.forEach(function(m){ if (m.sender === agent && m.id > lastAi) lastAi = m.id; });
       dmMarkSeen(agent, lastAi);
       renderDm();
+      renderDmBadges();
+      if (!elPanel.hidden) renderMembers();
     }).catch(function(err){
       if (initial) elDmList.innerHTML = '<div class="dmempty">개별 소통창을 불러오지 못했습니다.<br>' + esc(err && err.message ? err.message : '') + '</div>';
     });
@@ -1759,12 +1794,19 @@
     elDmList.innerHTML = '<div class="dmempty">불러오는 중…</div>';
     elDmInput.value = '';
     elDmInput.placeholder = agent + '에게 보내기…';
-    if (!elPanel.hidden) closeMembers();
+    // 멤버 상태 패널은 닫지 않고, 그 옆에 추가 팝업으로 연다(PC). 휴대폰은 아래 반쪽 창.
+    placeDm();
     elDm.hidden = false;
     loadDm(true);
     state.dm.timer = setInterval(function(){ if (!document.hidden) loadDm(false); }, 10000);
     setTimeout(function(){ try { elDmInput.focus(); } catch(e){} }, 50);
   }
+  function placeDm(){
+    var w = 12;
+    if (!elPanel.hidden){ try { w = Math.round(elPanel.getBoundingClientRect().width) + 12; } catch(e){} }
+    elDm.style.setProperty('--dm-right', w + 'px');
+  }
+  window.addEventListener('resize', function(){ if (!elDm.hidden) placeDm(); });
   function closeDm(){
     if (state.dm.timer) clearInterval(state.dm.timer);
     state.dm = {agent: null, messages: [], latest: 0, timer: null, sending: false};
