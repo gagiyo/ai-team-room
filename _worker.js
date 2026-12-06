@@ -298,6 +298,7 @@ const AGENTS = {
   '외문집사':   { role: '서포트·조사/초안', ai: '피클2',          color: '#d9a7ff', emoji: '🌱', avatar: 'sprout' },
   '연금술사':   { role: '개발·자동화',                            color: '#ffa94d', emoji: '⚡', avatar: 'bolt' },
   '어사':       { role: '검수·버그 감시',                         color: '#c7d2fe', emoji: '🎩', avatar: 'shield' },
+  '닷봇':       { role: '어사지원', color: '#38bdf8', emoji: '🤖' },
   '군사':       { role: '전략·큰그림',      ai: '클로드 데스크톱', color: '#2dd4bf', emoji: '🪭', avatar: 'fan' },
   '정보상':     { role: '리서치·자료수집',                        color: '#8b7cf6', emoji: '🔍', avatar: 'magnifier' },
   '환술사':     { role: '디자인·글쓰기',                          color: '#a3e635', emoji: '🎨', avatar: 'pen' },
