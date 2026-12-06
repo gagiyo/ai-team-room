@@ -328,8 +328,15 @@
     box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden;
     top:72px;right:var(--dm-right, 12px);width:380px;height:min(560px, calc(100vh - 96px));border-radius:14px}
   .dmview[hidden]{display:none}
+  /* PC: 왼쪽 가장자리·왼쪽 아래 모서리를 끌어 크기 조절(오른쪽은 멤버 패널에 붙어 있음) */
+  .dmview .dmgrip-l{position:absolute;left:0;top:0;bottom:14px;width:7px;cursor:ew-resize;z-index:2}
+  .dmview .dmgrip-b{position:absolute;left:14px;right:0;bottom:0;height:7px;cursor:ns-resize;z-index:2}
+  .dmview .dmgrip-c{position:absolute;left:0;bottom:0;width:16px;height:16px;cursor:nesw-resize;z-index:3;
+    background:linear-gradient(225deg,transparent 50%,rgba(143,232,207,.55) 50%,rgba(143,232,207,.55) 58%,transparent 58%,transparent 70%,rgba(143,232,207,.55) 70%,rgba(143,232,207,.55) 78%,transparent 78%)}
+  .dmview.resizing{user-select:none}
   @media (max-width:760px){
-    .dmview{left:0;right:0;bottom:0;top:auto;width:auto;height:64vh;border-radius:18px 18px 0 0;z-index:60}
+    .dmview{left:0;right:0;bottom:0;top:auto;width:auto !important;height:64vh !important;border-radius:18px 18px 0 0;z-index:60}
+    .dmview .dmgrip-l,.dmview .dmgrip-b,.dmview .dmgrip-c{display:none}
   }
   .dmview .dmhead{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);background:rgba(143,232,207,.2)}
   .dmview .dmhead .dmclose{margin-left:auto}
@@ -681,7 +688,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.19.0</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.19.1</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -787,6 +794,9 @@
     <div><b id="dmName"></b><br><small id="dmSub">지존과 1:1 · 종합방에는 보이지 않습니다</small></div>
     <button type="button" class="dmclose" id="dmBack" aria-label="닫기" title="닫기 (Esc)">✕</button>
   </div>
+  <span class="dmgrip-l" data-grip="l" aria-hidden="true"></span>
+  <span class="dmgrip-b" data-grip="b" aria-hidden="true"></span>
+  <span class="dmgrip-c" data-grip="c" title="끌어서 크기 조절" aria-hidden="true"></span>
   <div class="dmlist" id="dmList"></div>
   <div class="dmcomp">
     <textarea id="dmInput" rows="1" placeholder="메시지 입력…"></textarea>
@@ -1797,6 +1807,7 @@
     // 멤버 상태 패널은 닫지 않고, 그 옆에 추가 팝업으로 연다(PC). 휴대폰은 아래 반쪽 창.
     placeDm();
     elDm.hidden = false;
+    applyDmSize();
     loadDm(true);
     state.dm.timer = setInterval(function(){ if (!document.hidden) loadDm(false); }, 10000);
     setTimeout(function(){ try { elDmInput.focus(); } catch(e){} }, 50);
@@ -1806,7 +1817,57 @@
     if (!elPanel.hidden){ try { w = Math.round(elPanel.getBoundingClientRect().width) + 12; } catch(e){} }
     elDm.style.setProperty('--dm-right', w + 'px');
   }
-  window.addEventListener('resize', function(){ if (!elDm.hidden) placeDm(); });
+  window.addEventListener('resize', function(){ if (!elDm.hidden){ placeDm(); applyDmSize(); } });
+  /* PC 팝업 크기 조절 — 왼쪽 가장자리·아래·왼쪽 아래 모서리를 끌면 바뀌고, 크기는 이 브라우저에 기억한다 */
+  var DM_SIZE_KEY = 'ai_team_room_dm_size';
+  function dmIsDesktop(){ return window.matchMedia ? !window.matchMedia('(max-width:760px)').matches : window.innerWidth > 760; }
+  function clampDmSize(w, h){
+    var maxW = Math.max(320, window.innerWidth - (parseInt(getComputedStyle(elDm).getPropertyValue('--dm-right'), 10) || 12) - 16);
+    var maxH = Math.max(360, window.innerHeight - 88);
+    return {w: Math.round(Math.min(Math.max(w, 320), maxW)), h: Math.round(Math.min(Math.max(h, 360), maxH))};
+  }
+  function applyDmSize(){
+    if (!dmIsDesktop()){ elDm.style.width = ''; elDm.style.height = ''; return; }
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(DM_SIZE_KEY) || 'null'); } catch(e){}
+    if (!saved || !saved.w){ elDm.style.width = ''; elDm.style.height = ''; return; }
+    var c = clampDmSize(saved.w, saved.h);
+    elDm.style.width = c.w + 'px';
+    elDm.style.height = c.h + 'px';
+  }
+  Array.prototype.forEach.call(elDm.querySelectorAll('[data-grip]'), function(g){
+    g.addEventListener('pointerdown', function(e){
+      if (!dmIsDesktop()) return;
+      e.preventDefault();
+      var kind = g.getAttribute('data-grip');
+      var r = elDm.getBoundingClientRect();
+      var sx = e.clientX, sy = e.clientY, sw = r.width, sh = r.height;
+      elDm.classList.add('resizing');
+      try { g.setPointerCapture(e.pointerId); } catch(err){}
+      function move(ev){
+        var w = kind === 'b' ? sw : sw + (sx - ev.clientX);
+        var h = kind === 'l' ? sh : sh + (ev.clientY - sy);
+        var c = clampDmSize(w, h);
+        elDm.style.width = c.w + 'px';
+        elDm.style.height = c.h + 'px';
+      }
+      function up(){
+        g.removeEventListener('pointermove', move);
+        g.removeEventListener('pointerup', up);
+        g.removeEventListener('pointercancel', up);
+        elDm.classList.remove('resizing');
+        var rr = elDm.getBoundingClientRect();
+        try { localStorage.setItem(DM_SIZE_KEY, JSON.stringify({w: Math.round(rr.width), h: Math.round(rr.height)})); } catch(err){}
+      }
+      g.addEventListener('pointermove', move);
+      g.addEventListener('pointerup', up);
+      g.addEventListener('pointercancel', up);
+    });
+    g.addEventListener('dblclick', function(){ // 두 번 누르면 기본 크기로
+      try { localStorage.removeItem(DM_SIZE_KEY); } catch(err){}
+      applyDmSize();
+    });
+  });
   function closeDm(){
     if (state.dm.timer) clearInterval(state.dm.timer);
     state.dm = {agent: null, messages: [], latest: 0, timer: null, sending: false};
