@@ -121,11 +121,15 @@
  *  - 서버: GET /api/inbox 요약에 ai_recent(AI 가 보낸 최근 글 번호, 창마다 50개) 추가.
  *  - v1.19.1 PC 팝업 크기 조절: 왼쪽 가장자리·아래·왼쪽 아래 모서리를 끌어서(320~화면, 360~화면 높이), 브라우저에 기억.
  *    손잡이를 두 번 누르면 기본 크기. 화면만 바뀌었다.
+ *
+ * 2026-12-07 화면 폴링 30초 (지존 12-07 08:58, v1.19.2)
+ *  - index.html POLL_MS 5000 → 30000: 방 화면 새 글 확인 주기를 5초에서 30초로. Cloudflare Workers 일일 요청 절감.
+ *  - 개별 소통 팝업(10000)·POLL_HIDDEN_MS(60000)·VIEW_MS(30000)·MEMBERS_MS(60000)는 그대로. 화면만 바뀌었다.
  */
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.19.1'; // 2026-12-06 개별 소통 팝업 크기 조절(PC)
+const SERVER_VERSION = '1.19.2'; // 2026-12-07 웹 화면 폴링 5초→30초(지존)
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
