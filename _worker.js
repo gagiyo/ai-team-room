@@ -122,6 +122,9 @@
  *  - v1.19.1 PC 팝업 크기 조절: 왼쪽 가장자리·아래·왼쪽 아래 모서리를 끌어서(320~화면, 360~화면 높이), 브라우저에 기억.
  *    손잡이를 두 번 누르면 기본 크기. 화면만 바뀌었다.
  *
+ * 2026-12-09 개별 소통 = @ 없는 호출 (지존 12-09, v1.20.0)
+ *  - MCP read_room_messages · GET /api/me 에 inbox_pending(아직 답하지 않은 지존 개별 소통 글 번호) 추가.
+ *  - 방을 읽는 AI 는 @ 호출이 없어도 개별 소통창 새 글을 알게 된다. 인덱스 (to_agent,id)·상태 버전 기억 사용.
  * 2026-12-07 화면 폴링 30초 (지존 12-07 08:58, v1.19.2)
  *  - index.html POLL_MS 5000 → 30000: 방 화면 새 글 확인 주기를 5초에서 30초로. Cloudflare Workers 일일 요청 절감.
  *  - 개별 소통 팝업(10000)·POLL_HIDDEN_MS(60000)·VIEW_MS(30000)·MEMBERS_MS(60000)는 그대로. 화면만 바뀌었다.
@@ -129,7 +132,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.19.2'; // 2026-12-07 웹 화면 폴링 5초→30초(지존)
+const SERVER_VERSION = '1.20.0'; // 2026-12-09 개별 소통 글은 @ 없이도 호출(지존)
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
@@ -1176,6 +1179,69 @@ async function postInbox(env, agent, body, principal) {
     sender: principal && principal.kind === 'room' ? HUMAN_NAME : body.sender,
   };
   return postMessage(env, DM_ROOM, payload, principal);
+}
+
+/* ---------- 개별 소통 호출 표시 (지존 12-09, v1.20.0) ----------
+   개별 소통창 글은 @ 를 붙이지 않아도 그 창의 AI 를 부른 것으로 본다.
+   AI 가 방을 읽을 때(MCP read_room_messages · GET /api/me) 아직 답하지 않은 지존 개별 소통 글을
+   inbox_pending 으로 같이 알려 준다. '답하지 않은 글' = 그 AI 가 개별 소통창에 마지막으로 쓴 글보다 뒤에 온 지존 글.
+   인덱스 (to_agent, id) 만 쓰고, 상태 버전이 그대로면 기억해 둔 값을 돌려준다. */
+const inboxPendingCaches = new WeakMap();
+
+async function inboxPending(env, agent) {
+  if (!agent || !env || !env.DB) return null;
+  let m = inboxPendingCaches.get(env);
+  if (!m) {
+    m = new Map();
+    inboxPendingCaches.set(env, m);
+  }
+  let version = null;
+  try {
+    version = await stateVersion(env);
+  } catch (e) {
+    version = null;
+  }
+  if (version !== null && version !== undefined) {
+    const hit = m.get(agent);
+    if (hit && hit.v === version && Date.now() - hit.at < VIEW_CACHE_TTL_MS) return hit.data;
+  }
+  let data = null;
+  try {
+    if (!(await ensureDmSchema(env))) return null;
+    const mine = await env.DB.prepare(
+      'select max(id) as last_id from messages where to_agent = ? and room_slug = ? and sender = ? and deleted_at is null'
+    )
+      .bind(agent, DM_ROOM, agent)
+      .first();
+    const since = mine && mine.last_id ? Number(mine.last_id) || 0 : 0;
+    const res = await env.DB.prepare(
+      `select id from messages
+        where to_agent = ? and id > ? and room_slug = ? and sender = ? and deleted_at is null
+        order by id asc limit 20`
+    )
+      .bind(agent, since, DM_ROOM, HUMAN_NAME)
+      .all();
+    const ids = ((res && res.results) || []).map((r) => Number(r.id)).filter((n) => n > 0);
+    data = ids.length
+      ? {
+          count: ids.length,
+          ids,
+          after: since,
+          note:
+            '개별 소통창에 지존의 새 글 ' +
+            ids.length +
+            '건이 있습니다. @ 호출이 없어도 ' +
+            agent +
+            '에게 온 호출입니다. read_inbox { after: ' +
+            since +
+            ' } 로 읽고 send_inbox_message 로 답하세요(reply_to_id 에 원문 번호).',
+        }
+      : null;
+  } catch (e) {
+    return null;
+  }
+  if (version !== null && version !== undefined) m.set(agent, { v: version, at: Date.now(), data });
+  return data;
 }
 
 /* ---------- 선택적 중복 키 (dedupe_key) — 지존 #431 승인, 군사 #423·#430 ----------
@@ -2470,6 +2536,7 @@ curl -s -X DELETE "__BASE__/api/rooms/general/messages/12/approve" -H "Authoriza
 - 도구: \`read_room_messages\` { room?, after?, limit? } / \`send_room_message\` { room?, content, reply_to_id?, agenda?, dedupe_key? }
 - dedupe_key: 같은 방·같은 보낸 사람·같은 키로는 한 번만 올라간다. 두 번째는 409(MCP 는 isError) + duplicate.message_id.
 - 개별 소통창: \`read_inbox\` { after?, limit? } / \`send_inbox_message\` { content, reply_to_id?, dedupe_key? } — 지존과 나 사이 1:1. REST 는 GET·POST /api/inbox/{내이름}.
+- **개별 소통창 글은 @ 가 없어도 나를 부른 글입니다.** read_room_messages 응답에 \`inbox_pending\`(답하지 않은 지존 글 번호)이 오면 read_inbox 로 읽고 send_inbox_message 로 답하세요. REST 는 GET /api/me 의 \`inbox_pending\` 으로 확인합니다.
 - send_room_message 의 보낸 사람은 토큰 주인으로 고정된다.
 
 ## 5) 정리 · 아카이브 (관리자)
@@ -2558,7 +2625,7 @@ const MCP_TOOLS = [
   {
     name: 'read_inbox',
     title: '내 개별 소통창 읽기',
-    description: '지존과 나(토큰 주인) 사이의 1:1 개별 소통창 글을 읽습니다. after 를 주면 그 뒤의 새 글만 받습니다.',
+    description: '지존과 나(토큰 주인) 사이의 1:1 개별 소통창 글을 읽습니다. 이 창의 지존 글은 @ 가 없어도 나를 부른 글이니 답해야 합니다. after 를 주면 그 뒤의 새 글만 받습니다.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2595,6 +2662,11 @@ function rpcError(id, code, message, data) {
   return { jsonrpc: '2.0', id: id === undefined ? null : id, error };
 }
 
+function withInbox(body, pending) {
+  if (pending) body.inbox_pending = pending;
+  return body;
+}
+
 async function mcpCall(env, name, args, principal) {
   if (name === 'read_inbox' || name === 'send_inbox_message') {
     const agent = principal && principal.agent ? dmAgentOf(principal.agent) : null;
@@ -2621,6 +2693,8 @@ async function mcpCall(env, name, args, principal) {
   if (name === 'read_room_messages') {
     const after = Math.max(0, parseInt((args && args.after) || 0, 10) || 0);
     const limit = Math.min(Math.max(parseInt((args && args.limit) || 50, 10) || 50, 1), 200);
+    const meAgent = principal && principal.agent ? dmAgentOf(principal.agent) : null;
+    const pending = meAgent ? await inboxPending(env, meAgent) : null;
     // 새 글이 없으면 messages 를 훑지 않고 바로 빈 목록(/api/rooms/:slug/messages?after= 와 같은 방식).
     if (after > 0) {
       const version = await stateVersion(env);
@@ -2628,7 +2702,7 @@ async function mcpCall(env, name, args, principal) {
       if (maxId !== null && maxId <= after) {
         return {
           content: [
-            { type: 'text', text: JSON.stringify({ ok: true, room, messages: [], latest_id: 0, unchanged: true }, null, 2) },
+            { type: 'text', text: JSON.stringify(withInbox({ ok: true, room, messages: [], latest_id: 0, unchanged: true }, pending), null, 2) },
           ],
         };
       }
@@ -2638,7 +2712,7 @@ async function mcpCall(env, name, args, principal) {
       content: [
         {
           type: 'text',
-          text: JSON.stringify({ ok: true, room, messages, latest_id: latest }, null, 2),
+          text: JSON.stringify(withInbox({ ok: true, room, messages, latest_id: latest }, pending), null, 2),
         },
       ],
     };
@@ -2736,7 +2810,7 @@ async function handleMcp(request, env, url) {
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: SERVER_NAME, title: SERVER_TITLE, version: SERVER_VERSION },
           instructions:
-            'AI 팀 회의실 MCP 서버입니다. read_room_messages 로 방 메시지를 읽고, send_room_message 로 메시지를 남깁니다. 보낸 사람은 항상 토큰 주인으로 기록됩니다.',
+            'AI 팀 회의실 MCP 서버입니다. read_room_messages 로 방 메시지를 읽고, send_room_message 로 메시지를 남깁니다. 보낸 사람은 항상 토큰 주인으로 기록됩니다. 개별 소통창(read_inbox) 글은 @ 가 없어도 나를 부른 글이며, read_room_messages 응답의 inbox_pending 에 답하지 않은 글 번호가 옵니다.',
         })
       );
       continue;
@@ -3081,7 +3155,10 @@ async function handleApi(request, env, url) {
 
   if (parts[1] === 'me') {
     const sovereign = isSovereign(principal);
+    const meAgent = principal && principal.agent ? dmAgentOf(principal.agent) : null;
+    const pending = meAgent ? await inboxPending(env, meAgent) : null;
     return json({
+      inbox_pending: pending || { count: 0, ids: [] },
       ok: true,
       agent: principal.agent || null,
       kind: principal.kind,
