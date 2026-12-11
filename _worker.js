@@ -122,6 +122,10 @@
  *  - v1.19.1 PC 팝업 크기 조절: 왼쪽 가장자리·아래·왼쪽 아래 모서리를 끌어서(320~화면, 360~화면 높이), 브라우저에 기억.
  *    손잡이를 두 번 누르면 기본 크기. 화면만 바뀌었다.
  *
+ * 2026-12-11 /mcp OAuth 로그인 (지존 12-11, 계획 #630, v1.21.0)
+ *  - 토큰 없는 /mcp → 401 + WWW-Authenticate resource_metadata. 메타데이터 2종, /oauth/register·authorize·token(PKCE S256, refresh 교체).
+ *  - 허용 화면에서 지존 입장 키로 로그인하면 새 멤버 '책사' 이름의 접속 토큰(agent_tokens, 30일)과 갱신 토큰(180일) 발급. pk_ 토큰은 그대로.
+ *  - 책사의 read_room_messages 는 after 없이 부르면 서버 커서(oauth_cursors) 이후만 읽는다. 자동 감시 없음.
  * 2026-12-09 개별 소통 = @ 없는 호출 (지존 12-09, v1.20.0)
  *  - MCP read_room_messages · GET /api/me 에 inbox_pending(아직 답하지 않은 지존 개별 소통 글 번호) 추가.
  *  - 방을 읽는 AI 는 @ 호출이 없어도 개별 소통창 새 글을 알게 된다. 인덱스 (to_agent,id)·상태 버전 기억 사용.
@@ -132,7 +136,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.20.0'; // 2026-12-09 개별 소통 글은 @ 없이도 호출(지존)
+const SERVER_VERSION = '1.21.0'; // 2026-12-11 /mcp OAuth 로그인 + 책사 멤버(지존)
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
@@ -317,6 +321,7 @@ const AGENTS = {
   '정보상':     { role: '리서치·자료수집',                        color: '#8b7cf6', emoji: '🔍', avatar: 'magnifier' },
   '환술사':     { role: '디자인·글쓰기',                          color: '#a3e635', emoji: '🎨', avatar: 'pen' },
   '총무장로':   { role: '일정·기록·챙김',                         color: '#60a5fa', emoji: '🧭', avatar: 'compass' },
+  '책사':       { role: 'Claude 앱 연결',   ai: 'Claude 앱',       color: '#f4c95d', emoji: '📜' },
 };
 
 // 예전 이름표 → 지금 이름표. 이미 발급된 개인 토큰·D1 과거 메시지·연동 스크립트가
@@ -719,6 +724,7 @@ async function authenticate(request, env, url, bearerOnly) {
     )
       .bind(hash)
       .first();
+    if (row && oauthTokenExpired(row.label)) return null; // OAuth 접속 토큰 만료 → 401 → Claude 가 refresh
     if (row) return { agent: canonical(row.agent), kind: 'agent', label: row.label || '', tokenId: row.id };
   } catch (e) {
     /* 테이블이 아직 없으면 공용 키만 동작 */
@@ -2589,7 +2595,7 @@ const MCP_TOOLS = [
     name: 'read_room_messages',
     title: '회의실 메시지 읽기',
     description:
-      'AI 팀 회의실의 방에서 메시지를 읽습니다. after 에 마지막으로 본 메시지 id를 넣으면 그 뒤의 새 메시지만 옵니다.',
+      'AI 팀 회의실의 방에서 메시지를 읽습니다. after 에 마지막으로 본 메시지 id를 넣으면 그 뒤의 새 메시지만 옵니다. Claude 앱 연결(책사)은 after 를 빼면 서버가 기억한 마지막으로 본 번호 이후만 옵니다(처음엔 최근 20개, has_more 면 한 번 더 부르면 이어서 옵니다).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2691,10 +2697,20 @@ async function mcpCall(env, name, args, principal) {
     return { content: [{ type: 'text', text: `방 '${room}' 이 없습니다. 사용 가능한 방: ${ROOM_SLUGS}` }], isError: true };
   }
   if (name === 'read_room_messages') {
-    const after = Math.max(0, parseInt((args && args.after) || 0, 10) || 0);
-    const limit = Math.min(Math.max(parseInt((args && args.limit) || 50, 10) || 50, 1), 200);
+    let after = Math.max(0, parseInt((args && args.after) || 0, 10) || 0);
+    let limit = Math.min(Math.max(parseInt((args && args.limit) || 50, 10) || 50, 1), 200);
     const meAgent = principal && principal.agent ? dmAgentOf(principal.agent) : null;
     const pending = meAgent ? await inboxPending(env, meAgent) : null;
+    // 책사(OAuth 멤버): after 를 안 주면 서버가 기억한 '마지막으로 본 번호' 이후만 읽는다. 처음이면 최근 20개.
+    const hasAfter = args && args.after !== undefined && args.after !== null && args.after !== '';
+    const autoCursor = meAgent === OAUTH_AGENT && !hasAfter;
+    let cursorFrom = null;
+    if (autoCursor) {
+      cursorFrom = await oauthCursorGet(env, meAgent, room);
+      if (cursorFrom !== null) after = cursorFrom;
+      else if (!(args && args.limit)) limit = OAUTH_FIRST_READ;
+    }
+    const cursorInfo = (to) => (autoCursor ? { cursor: { from: cursorFrom || 0, to, auto: true } } : {});
     // 새 글이 없으면 messages 를 훑지 않고 바로 빈 목록(/api/rooms/:slug/messages?after= 와 같은 방식).
     if (after > 0) {
       const version = await stateVersion(env);
@@ -2702,17 +2718,22 @@ async function mcpCall(env, name, args, principal) {
       if (maxId !== null && maxId <= after) {
         return {
           content: [
-            { type: 'text', text: JSON.stringify(withInbox({ ok: true, room, messages: [], latest_id: 0, unchanged: true }, pending), null, 2) },
+            {
+              type: 'text',
+              text: JSON.stringify(withInbox({ ok: true, room, messages: [], latest_id: 0, unchanged: true, ...cursorInfo(after) }, pending), null, 2),
+            },
           ],
         };
       }
     }
     const { messages, latest } = await listMessages(env, room, after, limit);
+    if (autoCursor && latest > (cursorFrom || 0)) await oauthCursorSet(env, meAgent, room, latest);
+    const extra = autoCursor ? { ...cursorInfo(latest || after), has_more: after > 0 && messages.length >= limit } : {};
     return {
       content: [
         {
           type: 'text',
-          text: JSON.stringify(withInbox({ ok: true, room, messages, latest_id: latest }, pending), null, 2),
+          text: JSON.stringify(withInbox({ ok: true, room, messages, latest_id: latest, ...extra }, pending), null, 2),
         },
       ],
     };
@@ -2747,6 +2768,15 @@ async function handleMcp(request, env, url) {
   const method = request.method.toUpperCase();
   if (method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
+  // 토큰이 없으면 어떤 방식이든 401 + 로그인 안내(보호 리소스 메타데이터). D1 을 읽지 않는다.
+  if (!bearerToken(request)) {
+    return json(
+      { ok: false, error: 'unauthorized', message: 'Authorization: Bearer <개인 토큰> 또는 OAuth 로그인이 필요합니다.' },
+      401,
+      { 'WWW-Authenticate': oauthChallengeHeader(url) }
+    );
+  }
+
   if (method === 'GET' || method === 'DELETE') {
     // 상태 없는(stateless) 서버라 SSE 스트림/세션 삭제를 제공하지 않는다.
     return json(
@@ -2764,7 +2794,7 @@ async function handleMcp(request, env, url) {
     return json(
       { ok: false, error: 'unauthorized', message: 'Authorization: Bearer <개인 토큰> 이 필요합니다.' },
       401,
-      { 'WWW-Authenticate': 'Bearer realm="pinkteam-room"' }
+      { 'WWW-Authenticate': oauthChallengeHeader(url) }
     );
   }
   const principal = await authenticate(request, env, url, true);
@@ -2777,7 +2807,7 @@ async function handleMcp(request, env, url) {
         message: 'MCP 는 비서 개인 토큰이 필요합니다. (공용 키로는 쓸 수 없습니다)',
       },
       blocked ? 429 : 401,
-      { 'WWW-Authenticate': 'Bearer realm="pinkteam-room"' }
+      { 'WWW-Authenticate': oauthChallengeHeader(url, 'invalid_token') }
     );
   }
 
@@ -3902,10 +3932,463 @@ async function handleApi(request, env, url) {
   return json({ ok: false, error: 'not_found', message: '알 수 없는 API 경로입니다. /api/docs 를 확인하세요.' }, 404);
 }
 
+/* ---------- MCP OAuth 로그인 (지존 12-11, v1.21.0 · 계획 #630) ----------
+   Claude 앱 커스텀 커넥터가 표준 OAuth 로 /mcp 에 붙게 한다. 기존 pk_ 개인 토큰 방식은 그대로 둔다.
+   · 토큰 없는 /mcp → 401 + WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"
+   · 메타데이터: /.well-known/oauth-protected-resource(/mcp) · /.well-known/oauth-authorization-server — D1 을 읽지 않는다.
+   · /oauth/register(동적 등록, 콜백은 Claude 주소만) · /oauth/authorize(지존 입장 키 로그인 + 허용) · /oauth/token(PKCE S256, refresh 교체)
+   · 발급 토큰은 agent_tokens 에 OAUTH_AGENT 이름으로 들어간다 → 인증·이름 고정·관리 폐기 경로가 pk_ 토큰과 같다.
+     만료 시각은 label('oauth:<client>:<만료 epoch초>')에 넣어 인증 때 추가 조회가 없다.
+   · OAUTH_AGENT 의 read_room_messages 는 after 를 빼면 서버가 기억한 '마지막으로 본 번호' 이후만 읽는다(처음엔 최근 20개). */
+const OAUTH_AGENT = '책사';
+const OAUTH_ACCESS_TTL = 30 * 24 * 3600;
+const OAUTH_REFRESH_TTL = 180 * 24 * 3600;
+const OAUTH_CODE_TTL = 300;
+const OAUTH_FIRST_READ = 20;
+const OAUTH_HOSTED_CALLBACKS = ['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback'];
+const OAUTH_LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?\/callback$/;
+
+function oauthRedirectAllowed(uri) {
+  const u = String(uri || '');
+  return OAUTH_HOSTED_CALLBACKS.indexOf(u) !== -1 || OAUTH_LOOPBACK.test(u);
+}
+
+// 등록한 콜백과 같은가. Claude Code 의 localhost 콜백은 포트가 매번 달라 포트를 빼고 비교한다.
+function oauthRedirectMatches(registered, given) {
+  const g = String(given || '');
+  for (const r of registered || []) {
+    if (r === g) return true;
+    if (OAUTH_LOOPBACK.test(r) && OAUTH_LOOPBACK.test(g)) {
+      const strip = (x) => x.replace(/:(\d{1,5})\//, '/');
+      if (strip(r) === strip(g)) return true;
+    }
+  }
+  return false;
+}
+
+function oauthResourceUrl(url) {
+  return url.origin + '/mcp';
+}
+
+function oauthMetadataUrl(url) {
+  return url.origin + '/.well-known/oauth-protected-resource';
+}
+
+function oauthChallengeHeader(url, error) {
+  return (
+    'Bearer realm="pinkteam-room"' +
+    (error ? ', error="' + error + '"' : '') +
+    ', resource_metadata="' +
+    oauthMetadataUrl(url) +
+    '"'
+  );
+}
+
+function randomHex(n) {
+  const bytes = new Uint8Array(n);
+  crypto.getRandomValues(bytes);
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += bytes[i].toString(16).padStart(2, '0');
+  return s;
+}
+
+async function s256(verifier) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(verifier)));
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// 'oauth:<client>:<만료 epoch초>' 라벨이면 만료 여부를 본다. 다른 토큰은 예전처럼 만료 없음.
+function oauthTokenExpired(label) {
+  const m = /^oauth:[^:]*:(\d+)$/.exec(String(label || ''));
+  if (!m) return false;
+  return Math.floor(Date.now() / 1000) >= Number(m[1]);
+}
+
+const oauthReady = new WeakMap();
+
+function ensureOAuthTables(env) {
+  if (!env || !env.DB) return Promise.resolve(false);
+  if (oauthReady.has(env)) return oauthReady.get(env);
+  const p = (async () => {
+    await ensureAuthTables(env);
+    const stmts = [
+      `create table if not exists oauth_clients (
+         client_id text primary key,
+         client_name text,
+         redirect_uris text not null,
+         created_at text not null
+       )`,
+      `create table if not exists oauth_codes (
+         code_hash text primary key,
+         client_id text not null,
+         redirect_uri text not null,
+         challenge text not null,
+         scope text,
+         expires_at integer not null,
+         used integer not null default 0
+       )`,
+      `create table if not exists oauth_refresh (
+         token_hash text primary key,
+         client_id text not null,
+         agent text not null,
+         access_id integer,
+         expires_at integer not null,
+         revoked integer not null default 0,
+         created_at text not null
+       )`,
+      `create table if not exists oauth_cursors (
+         agent text not null,
+         room_slug text not null,
+         last_id integer not null,
+         updated_at text not null,
+         primary key (agent, room_slug)
+       )`,
+    ];
+    for (const sql of stmts) {
+      try {
+        await env.DB.prepare(sql).run();
+      } catch (e) {
+        oauthReady.delete(env);
+        return false;
+      }
+    }
+    return true;
+  })();
+  oauthReady.set(env, p);
+  return p;
+}
+
+function oauthJson(obj, status = 200) {
+  return json(obj, status, { pragma: 'no-cache' });
+}
+
+function oauthError(error, description, status = 400) {
+  return oauthJson({ error, error_description: description }, status);
+}
+
+async function readParams(request) {
+  const type = (request.headers.get('content-type') || '').toLowerCase();
+  const raw = await request.text();
+  if (type.indexOf('application/json') !== -1) {
+    try {
+      const o = JSON.parse(raw || '{}');
+      return o && typeof o === 'object' ? o : {};
+    } catch (e) {
+      return null;
+    }
+  }
+  const out = {};
+  for (const [k, v] of new URLSearchParams(raw)) out[k] = v;
+  return out;
+}
+
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+const OAUTH_PAGE_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'x-frame-options': 'DENY',
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+};
+
+function oauthPage(title, bodyHtml, status = 200) {
+  const html =
+    '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + escHtml(title) + '</title><style>' +
+    'body{margin:0;background:#0f1115;color:#e8e8ea;font:15px/1.6 system-ui,-apple-system,"Malgun Gothic",sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}' +
+    '.card{background:#181b22;border:1px solid #2a2f3a;border-radius:14px;padding:28px;max-width:420px;width:calc(100% - 40px)}' +
+    'h1{font-size:19px;margin:0 0 12px}p{margin:8px 0;color:#c4c6cc}.who{color:#ffb347;font-weight:600}' +
+    '.host{font-family:ui-monospace,monospace;background:#0f1115;border-radius:6px;padding:2px 6px}' +
+    'input[type=password]{width:100%;box-sizing:border-box;margin:14px 0 6px;padding:11px;border-radius:8px;border:1px solid #39404d;background:#0f1115;color:#fff;font-size:15px}' +
+    '.row{display:flex;gap:10px;margin-top:14px}button{flex:1;padding:11px;border-radius:8px;border:0;font-size:15px;cursor:pointer}' +
+    '.ok{background:#2dd4bf;color:#06201c;font-weight:700}.no{background:#2a2f3a;color:#e8e8ea}.err{color:#ff7b7b}.small{font-size:13px;color:#8b8f99}' +
+    '</style></head><body><div class="card">' + bodyHtml + '</div></body></html>';
+  return new Response(html, { status, headers: OAUTH_PAGE_HEADERS });
+}
+
+function oauthRedirect(redirectUri, params) {
+  const u = new URL(redirectUri);
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, v);
+  return new Response(null, { status: 302, headers: { location: u.toString(), 'cache-control': 'no-store' } });
+}
+
+async function oauthClient(env, clientId) {
+  if (!clientId || !/^mc_[0-9a-f]{32}$/.test(clientId)) return null;
+  const row = await env.DB.prepare('select client_id, client_name, redirect_uris from oauth_clients where client_id = ?')
+    .bind(clientId)
+    .first();
+  if (!row) return null;
+  let uris = [];
+  try {
+    uris = JSON.parse(row.redirect_uris) || [];
+  } catch (e) {
+    uris = [];
+  }
+  return { client_id: row.client_id, client_name: row.client_name || '', redirect_uris: uris };
+}
+
+// 허용 화면에 넘길 값 검사. 클라이언트·콜백이 틀리면 콜백으로 돌려보내지 않고 화면에 오류를 띄운다.
+async function oauthCheckAuthorize(env, url, p) {
+  const client = await oauthClient(env, p.client_id);
+  if (!client) return { fatal: '등록되지 않은 연결 요청입니다(client_id). Claude 앱에서 커넥터를 다시 연결해 주세요.' };
+  if (!p.redirect_uri || !oauthRedirectMatches(client.redirect_uris, p.redirect_uri) || !oauthRedirectAllowed(p.redirect_uri)) {
+    return { fatal: '허용되지 않은 콜백 주소입니다.' };
+  }
+  if (p.response_type !== 'code') return { client, error: 'unsupported_response_type' };
+  if (!p.code_challenge || p.code_challenge_method !== 'S256' || !/^[A-Za-z0-9_-]{43,128}$/.test(p.code_challenge)) {
+    return { client, error: 'invalid_request', description: 'PKCE S256 code_challenge 가 필요합니다.' };
+  }
+  if (p.resource) {
+    const want = oauthResourceUrl(url);
+    if (p.resource !== want && p.resource !== want + '/') return { client, error: 'invalid_target' };
+  }
+  return { client };
+}
+
+function oauthConsentPage(url, p, client, message) {
+  const fields = ['response_type', 'client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'state', 'scope', 'resource']
+    .map((k) => (p[k] ? '<input type="hidden" name="' + k + '" value="' + escHtml(p[k]) + '">' : ''))
+    .join('');
+  let host = '';
+  try {
+    host = new URL(p.redirect_uri).host;
+  } catch (e) {
+    host = '';
+  }
+  const body =
+    '<h1>무림AI방 연결 허용</h1>' +
+    '<p><b>' + escHtml(client.client_name || 'MCP 클라이언트') + '</b> 가 무림AI방에 연결하려고 합니다.</p>' +
+    '<p>허용하면 이 연결은 <span class="who">' + escHtml(OAUTH_AGENT) + '</span> 이름으로 방을 읽고 글을 씁니다(군사와 다른 이름).</p>' +
+    '<p class="small">돌아갈 주소: <span class="host">' + escHtml(host) + '</span></p>' +
+    (message ? '<p class="err">' + escHtml(message) + '</p>' : '') +
+    '<form method="post" action="/oauth/authorize">' + fields +
+    '<input type="password" name="room_key" placeholder="입장 키" autocomplete="current-password" autocapitalize="off" spellcheck="false">' +
+    '<div class="row"><button class="no" name="decision" value="deny">거부</button>' +
+    '<button class="ok" name="decision" value="allow">허용</button></div></form>' +
+    '<p class="small">지존만 허용할 수 있습니다. 연결은 30일마다 자동 갱신되고, 관리 화면에서 언제든 끊을 수 있습니다.</p>';
+  return oauthPage('무림AI방 연결 허용', body, message ? 401 : 200);
+}
+
+async function oauthIssue(env, clientId) {
+  const now = Math.floor(Date.now() / 1000);
+  const access = randomToken();
+  const refresh = 'rt_' + randomHex(24);
+  const created = new Date().toISOString();
+  const ins = await env.DB.prepare('insert into agent_tokens (agent, label, token_hash, created_at) values (?, ?, ?, ?)')
+    .bind(OAUTH_AGENT, 'oauth:' + clientId + ':' + (now + OAUTH_ACCESS_TTL), await sha256hex(access), created)
+    .run();
+  const accessId = ins && ins.meta ? ins.meta.last_row_id : null;
+  await env.DB.prepare(
+    'insert into oauth_refresh (token_hash, client_id, agent, access_id, expires_at, revoked, created_at) values (?, ?, ?, ?, ?, 0, ?)'
+  )
+    .bind(await sha256hex(refresh), clientId, OAUTH_AGENT, accessId, now + OAUTH_REFRESH_TTL, created)
+    .run();
+  return oauthJson({
+    access_token: access,
+    token_type: 'Bearer',
+    expires_in: OAUTH_ACCESS_TTL,
+    refresh_token: refresh,
+    scope: 'room',
+  });
+}
+
+async function handleOAuth(request, env, url) {
+  const path = url.pathname.replace(/\/+$/, '');
+  const method = request.method.toUpperCase();
+
+  // 메타데이터 — D1 을 읽지 않는다.
+  if (path === '/.well-known/oauth-protected-resource' || path === '/.well-known/oauth-protected-resource/mcp') {
+    return json({
+      resource: oauthResourceUrl(url),
+      authorization_servers: [url.origin],
+      scopes_supported: ['room'],
+      bearer_methods_supported: ['header'],
+      resource_name: '무림AI방',
+    });
+  }
+  if (path === '/.well-known/oauth-authorization-server' || path === '/.well-known/oauth-authorization-server/mcp') {
+    return json({
+      issuer: url.origin,
+      authorization_endpoint: url.origin + '/oauth/authorize',
+      token_endpoint: url.origin + '/oauth/token',
+      registration_endpoint: url.origin + '/oauth/register',
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none'],
+      scopes_supported: ['room', 'offline_access'],
+      authorization_response_iss_parameter_supported: true,
+    });
+  }
+
+  if (!(await ensureOAuthTables(env))) {
+    return oauthError('temporarily_unavailable', 'OAuth 저장소를 쓸 수 없습니다(D1 연결 없음).', 503);
+  }
+
+  // 동적 클라이언트 등록 (RFC 7591)
+  if (path === '/oauth/register') {
+    if (method !== 'POST') return oauthError('invalid_request', 'POST 만 됩니다.', 405);
+    if (await overLimit(env, 'oauth-reg:' + clientIp(request), 20, 3600)) {
+      return oauthError('slow_down', '등록 요청이 너무 많습니다. 잠시 후 다시 시도하세요.', 429);
+    }
+    const p = await readParams(request);
+    if (!p) return oauthError('invalid_client_metadata', 'JSON 본문을 읽을 수 없습니다.');
+    const uris = Array.isArray(p.redirect_uris) ? p.redirect_uris.map(String) : [];
+    if (!uris.length || uris.length > 5 || !uris.every(oauthRedirectAllowed)) {
+      return oauthError('invalid_redirect_uri', '콜백은 Claude 주소(claude.ai·claude.com /api/mcp/auth_callback, localhost /callback)만 허용합니다.');
+    }
+    const clientId = 'mc_' + randomHex(16);
+    const name = String(p.client_name || '').slice(0, 80);
+    const created = new Date().toISOString();
+    await env.DB.prepare('insert into oauth_clients (client_id, client_name, redirect_uris, created_at) values (?, ?, ?, ?)')
+      .bind(clientId, name, JSON.stringify(uris), created)
+      .run();
+    return oauthJson(
+      {
+        client_id: clientId,
+        client_id_issued_at: Math.floor(Date.now() / 1000),
+        client_name: name || undefined,
+        redirect_uris: uris,
+        grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none',
+      },
+      201
+    );
+  }
+
+  // 허용 화면
+  if (path === '/oauth/authorize') {
+    if (method !== 'GET' && method !== 'POST') return oauthError('invalid_request', 'GET·POST 만 됩니다.', 405);
+    let p;
+    if (method === 'GET') {
+      p = {};
+      for (const [k, v] of url.searchParams) p[k] = v;
+    } else {
+      p = (await readParams(request)) || {};
+    }
+    const chk = await oauthCheckAuthorize(env, url, p);
+    if (chk.fatal) return oauthPage('연결 오류', '<h1>연결할 수 없습니다</h1><p class="err">' + escHtml(chk.fatal) + '</p>', 400);
+    if (chk.error) {
+      return oauthRedirect(p.redirect_uri, { error: chk.error, error_description: chk.description, state: p.state, iss: url.origin });
+    }
+    if (method === 'GET') return oauthConsentPage(url, p, chk.client, '');
+    if (p.decision !== 'allow') {
+      return oauthRedirect(p.redirect_uri, { error: 'access_denied', state: p.state, iss: url.origin });
+    }
+    if (await overLimit(env, 'oauth-login:' + clientIp(request), 10, 600)) {
+      return oauthConsentPage(url, p, chk.client, '시도가 너무 많습니다. 10분 뒤 다시 해 주세요.');
+    }
+    if (!env.ROOM_KEY || !same(env.ROOM_KEY, String(p.room_key || '').trim())) {
+      return oauthConsentPage(url, p, chk.client, '입장 키가 맞지 않습니다.');
+    }
+    const code = 'ac_' + randomHex(24);
+    await env.DB.prepare(
+      'insert into oauth_codes (code_hash, client_id, redirect_uri, challenge, scope, expires_at, used) values (?, ?, ?, ?, ?, ?, 0)'
+    )
+      .bind(await sha256hex(code), chk.client.client_id, p.redirect_uri, p.code_challenge, String(p.scope || '').slice(0, 200), Math.floor(Date.now() / 1000) + OAUTH_CODE_TTL)
+      .run();
+    if (Math.random() < 0.1) {
+      try {
+        await env.DB.prepare('delete from oauth_codes where expires_at < ?').bind(Math.floor(Date.now() / 1000) - 3600).run();
+      } catch (e) {
+        /* 정리 실패는 무시 */
+      }
+    }
+    return oauthRedirect(p.redirect_uri, { code, state: p.state, iss: url.origin });
+  }
+
+  // 토큰 발급·갱신
+  if (path === '/oauth/token') {
+    if (method !== 'POST') return oauthError('invalid_request', 'POST 만 됩니다.', 405);
+    const p = await readParams(request);
+    if (!p) return oauthError('invalid_request', '본문을 읽을 수 없습니다.');
+    const now = Math.floor(Date.now() / 1000);
+    if (p.grant_type === 'authorization_code') {
+      if (!p.code || !p.code_verifier || !p.client_id) return oauthError('invalid_request', 'code·code_verifier·client_id 가 필요합니다.');
+      const hash = await sha256hex(p.code);
+      const row = await env.DB.prepare('select client_id, redirect_uri, challenge, expires_at, used from oauth_codes where code_hash = ?')
+        .bind(hash)
+        .first();
+      if (!row || row.used || Number(row.expires_at) < now || row.client_id !== p.client_id) {
+        return oauthError('invalid_grant', '코드가 없거나 만료됐거나 이미 쓰였습니다.');
+      }
+      if (p.redirect_uri && p.redirect_uri !== row.redirect_uri) return oauthError('invalid_grant', '콜백 주소가 다릅니다.');
+      if ((await s256(p.code_verifier)) !== row.challenge) return oauthError('invalid_grant', 'PKCE 검증에 실패했습니다.');
+      const took = await env.DB.prepare('update oauth_codes set used = 1 where code_hash = ? and used = 0').bind(hash).run();
+      if (!took || !took.meta || took.meta.changes !== 1) return oauthError('invalid_grant', '코드가 이미 쓰였습니다.');
+      return oauthIssue(env, row.client_id);
+    }
+    if (p.grant_type === 'refresh_token') {
+      if (!p.refresh_token) return oauthError('invalid_request', 'refresh_token 이 필요합니다.');
+      const hash = await sha256hex(p.refresh_token);
+      const row = await env.DB.prepare('select client_id, access_id, expires_at, revoked from oauth_refresh where token_hash = ?')
+        .bind(hash)
+        .first();
+      if (!row || row.revoked || Number(row.expires_at) < now || (p.client_id && p.client_id !== row.client_id)) {
+        return oauthError('invalid_grant', '갱신 토큰이 없거나 만료됐습니다. 다시 연결해 주세요.');
+      }
+      // 관리 화면에서 접속 토큰을 폐기했으면 갱신도 막는다(연결 끊기).
+      if (row.access_id) {
+        const acc = await env.DB.prepare('select revoked from agent_tokens where id = ?').bind(row.access_id).first();
+        if (!acc || acc.revoked) return oauthError('invalid_grant', '연결이 끊겼습니다. 다시 연결해 주세요.');
+      }
+      const took = await env.DB.prepare('update oauth_refresh set revoked = 1 where token_hash = ? and revoked = 0').bind(hash).run();
+      if (!took || !took.meta || took.meta.changes !== 1) return oauthError('invalid_grant', '갱신 토큰이 이미 쓰였습니다.');
+      if (row.access_id) {
+        await env.DB.prepare('update agent_tokens set revoked = 1 where id = ?').bind(row.access_id).run();
+      }
+      return oauthIssue(env, row.client_id);
+    }
+    return oauthError('unsupported_grant_type', 'authorization_code · refresh_token 만 됩니다.');
+  }
+
+  return oauthError('not_found', '알 수 없는 OAuth 경로입니다.', 404);
+}
+
+// 책사(OAuth 멤버)의 방별 '마지막으로 본 번호'
+async function oauthCursorGet(env, agent, room) {
+  try {
+    if (!(await ensureOAuthTables(env))) return null;
+    const row = await env.DB.prepare('select last_id from oauth_cursors where agent = ? and room_slug = ?').bind(agent, room).first();
+    return row ? Number(row.last_id) || 0 : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function oauthCursorSet(env, agent, room, lastId) {
+  try {
+    await env.DB.prepare(
+      `insert into oauth_cursors (agent, room_slug, last_id, updated_at) values (?, ?, ?, ?)
+       on conflict(agent, room_slug) do update set last_id = excluded.last_id, updated_at = excluded.updated_at
+       where excluded.last_id > oauth_cursors.last_id`
+    )
+      .bind(agent, room, lastId, new Date().toISOString())
+      .run();
+  } catch (e) {
+    /* 저장 실패 시 다음 호출이 같은 구간을 다시 읽을 뿐 */
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (url.pathname.startsWith('/.well-known/oauth-') || url.pathname.startsWith('/oauth/')) {
+      try {
+        return await handleOAuth(request, env, url);
+      } catch (err) {
+        return oauthError('server_error', String(err && err.message ? err.message : err), 500);
+      }
+    }
     if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
       try {
         return await handleMcp(request, env, url);
