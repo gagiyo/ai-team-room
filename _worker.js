@@ -122,6 +122,9 @@
  *  - v1.19.1 PC 팝업 크기 조절: 왼쪽 가장자리·아래·왼쪽 아래 모서리를 끌어서(320~화면, 360~화면 높이), 브라우저에 기억.
  *    손잡이를 두 번 누르면 기본 크기. 화면만 바뀌었다.
  *
+ * 2026-12-12 지존 수면 상태 + 집계 5분 재사용 (지존 #691 승인, 계획 #687·#689·#690, v1.22.0)
+ *  - GET/POST /api/presence, MCP get_presence, /presence/setup(아이폰 단축어용 전용 키 prs_ 발급), 지존 글 저장 시 자동 깨움, 10시간 뒤 자동 해제.
+ *  - roomList·agentActivity 의 group by 는 5분 재사용, 방별 마지막 글만 인덱스로 매번 읽음.
  * 2026-12-11 /mcp OAuth 로그인 (지존 12-11, 계획 #630, v1.21.0)
  *  - 토큰 없는 /mcp → 401 + WWW-Authenticate resource_metadata. 메타데이터 2종, /oauth/register·authorize·token(PKCE S256, refresh 교체).
  *  - 허용 화면에서 지존 입장 키로 로그인하면 새 멤버 '책사' 이름의 접속 토큰(agent_tokens, 30일)과 갱신 토큰(180일) 발급. pk_ 토큰은 그대로.
@@ -136,7 +139,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = 'AI 팀 회의실';
-const SERVER_VERSION = '1.21.0'; // 2026-12-11 /mcp OAuth 로그인 + 책사 멤버(지존)
+const SERVER_VERSION = '1.22.0'; // 2026-12-12 지존 수면 상태(presence) + 무거운 집계 5분 재사용(지존 #691)
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다.
 const HUMAN_NAME = '지존';
@@ -972,10 +975,33 @@ async function roomList(env) {
          from messages group by room_slug`;
   const agg = new Map();
   try {
-    const res = await env.DB.prepare(aggSql).all();
-    for (const row of res.results || []) agg.set(row.slug, row);
+    // 무거운 집계(글 전체 훑기)는 5분 재사용 — 상태 버전이 바뀌어도 다시 훑지 않는다(v1.22.0).
+    const rows = await heavyAgg(env, 'rooms:' + (approvalOk ? 1 : 0), async () => {
+      const res = await env.DB.prepare(aggSql).all();
+      return res.results || [];
+    });
+    for (const row of rows) agg.set(row.slug, { ...row });
   } catch (e) {
     /* 집계를 못 해도 방 목록은 그대로 보여 준다 */
+  }
+  // 새 글 표시에 바로 필요한 '방별 마지막 글'만 인덱스(room_slug, id)로 매번 읽는다 — 방마다 1행.
+  for (const r of rooms) {
+    try {
+      const last = await env.DB.prepare('select id, created_at from messages where room_slug = ? order by id desc limit 1')
+        .bind(r.slug)
+        .first();
+      const a = agg.get(r.slug) || {};
+      if (last) {
+        a.last_id = last.id;
+        a.last_message_at = last.created_at;
+      } else {
+        a.last_id = null;
+        a.last_message_at = null;
+      }
+      agg.set(r.slug, a);
+    } catch (e) {
+      /* 실패하면 5분 집계 값을 그대로 쓴다 */
+    }
   }
   return rooms.map((r) => {
     const a = agg.get(r.slug) || {};
@@ -1438,6 +1464,7 @@ async function postMessageInner(env, slug, payload, principal) {
 
   const id = res.meta && res.meta.last_row_id;
   await bumpVersion(env); // 목록·멤버·안건 캐시를 다음 요청부터 새로 계산하게 한다
+  if (sender === HUMAN_NAME) await presenceWakeOnPost(env); // 지존이 글을 쓰면 수면 상태 해제
   const row = await env.DB.prepare(
     `select m.*, a.filename as att_filename, a.mime_type as att_mime_type, a.size as att_size
        from messages m
@@ -2305,10 +2332,13 @@ async function agentActivity(env) {
   const map = new Map();
   try {
     // sender 별 집계를 한 번에 — 예전의 상관 서브쿼리((select room_slug … order by id desc limit 1))를 없앴다.
-    const res = await env.DB.prepare(
-      'select sender, count(*) as n, max(created_at) as last_at, max(id) as last_id from messages group by sender'
-    ).all();
-    const rows = res.results || [];
+    // 보낸 사람별 집계(글 전체 훑기)는 5분 재사용(v1.22.0). 활동 시각이 최대 5분 늦게 보일 수 있다.
+    const rows = await heavyAgg(env, 'senders', async () => {
+      const res = await env.DB.prepare(
+        'select sender, count(*) as n, max(created_at) as last_at, max(id) as last_id from messages group by sender'
+      ).all();
+      return res.results || [];
+    });
     const lastIds = [];
     for (const r of rows) {
       const id = Number(r.last_id);
@@ -2542,6 +2572,7 @@ curl -s -X DELETE "__BASE__/api/rooms/general/messages/12/approve" -H "Authoriza
 - 도구: \`read_room_messages\` { room?, after?, limit? } / \`send_room_message\` { room?, content, reply_to_id?, agenda?, dedupe_key? }
 - dedupe_key: 같은 방·같은 보낸 사람·같은 키로는 한 번만 올라간다. 두 번째는 409(MCP 는 isError) + duplicate.message_id.
 - 개별 소통창: \`read_inbox\` { after?, limit? } / \`send_inbox_message\` { content, reply_to_id?, dedupe_key? } — 지존과 나 사이 1:1. REST 는 GET·POST /api/inbox/{내이름}.
+- 지존 수면 상태: \`get_presence\` (REST GET /api/presence). 예약 확인은 먼저 이걸 보고 \`asleep: true\` 면 방 글을 읽지 않고 끝냅니다. 지존이 글을 쓰거나 10시간이 지나면 자동으로 깨어남이 됩니다.
 - **개별 소통창 글은 @ 가 없어도 나를 부른 글입니다.** read_room_messages 응답에 \`inbox_pending\`(답하지 않은 지존 글 번호)이 오면 read_inbox 로 읽고 send_inbox_message 로 답하세요. REST 는 GET /api/me 의 \`inbox_pending\` 으로 확인합니다.
 - send_room_message 의 보낸 사람은 토큰 주인으로 고정된다.
 
@@ -2629,6 +2660,12 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: 'get_presence',
+    title: '지존 수면 상태 보기',
+    description: '지존이 주무시는 중인지 봅니다(D1 1행). 예약 확인을 도는 AI는 먼저 이걸 부르고, asleep 이면 방 글을 읽지 않고 끝냅니다. 지존이 글을 쓰거나 잠든 뒤 10시간이 지나면 자동으로 깨어남이 됩니다.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
     name: 'read_inbox',
     title: '내 개별 소통창 읽기',
     description: '지존과 나(토큰 주인) 사이의 1:1 개별 소통창 글을 읽습니다. 이 창의 지존 글은 @ 가 없어도 나를 부른 글이니 답해야 합니다. after 를 주면 그 뒤의 새 글만 받습니다.',
@@ -2674,6 +2711,9 @@ function withInbox(body, pending) {
 }
 
 async function mcpCall(env, name, args, principal) {
+  if (name === 'get_presence') {
+    return { content: [{ type: 'text', text: JSON.stringify({ ok: true, ...(await presenceGet(env)) }, null, 2) }] };
+  }
   if (name === 'read_inbox' || name === 'send_inbox_message') {
     const agent = principal && principal.agent ? dmAgentOf(principal.agent) : null;
     if (!agent) return { content: [{ type: 'text', text: '개별 소통창은 AI 개인 토큰으로만 쓸 수 있습니다.' }], isError: true };
@@ -3168,6 +3208,8 @@ async function handleApi(request, env, url) {
     }
     return json({ ok: dbOk, service: SERVER_NAME, version: SERVER_VERSION, db: dbOk, time: new Date().toISOString() });
   }
+
+  if (parts[1] === 'presence') return handlePresence(request, env, url, parts);
 
   const principal = await authenticate(request, env, url);
   if (!principal) {
@@ -4378,10 +4420,231 @@ async function oauthCursorSet(env, agent, room, lastId) {
   }
 }
 
+/* ---------- 지존 수면 상태 presence (지존 #691 승인, 계획 #687·#690, v1.22.0) ----------
+   app_meta 'zizon_asleep' 한 줄: 잠든 시각(epoch초), 깨어 있으면 0. 잠든 뒤 10시간이 지나면 깨어남으로 본다.
+   · 읽기: GET /api/presence (토큰·입장 키·presence 키) · MCP get_presence — D1 1행.
+   · 바꾸기: POST /api/presence {state:'asleep'|'awake'} — 입장 키(지존) 또는 presence 전용 키(prs_)만.
+     presence 키는 이 주소에서만 통한다. 방 글 읽기·쓰기는 못 한다(아이폰 단축어용, 잃어버려도 피해가 상태 한 줄).
+   · 전용 키 발급: /presence/setup 화면(입장 키 로그인) 또는 POST /api/presence/keys(지존).
+   · 자동 깨움: 지존 이름의 글이 저장되면(어느 방·개별 소통이든) 바로 0. */
+const PRESENCE_META = 'zizon_asleep';
+const PRESENCE_MAX_SEC = 10 * 3600;
+const presenceReady = new WeakMap();
+
+function ensurePresenceTables(env) {
+  if (!env || !env.DB) return Promise.resolve(false);
+  if (presenceReady.has(env)) return presenceReady.get(env);
+  const p = (async () => {
+    try {
+      await ensureMetaTable(env);
+      await env.DB.prepare(
+        `create table if not exists presence_keys (
+           id integer primary key autoincrement,
+           key_hash text not null unique,
+           label text not null default '',
+           created_at text not null,
+           last_used_at text,
+           revoked integer not null default 0
+         )`
+      ).run();
+      return true;
+    } catch (e) {
+      presenceReady.delete(env);
+      return false;
+    }
+  })();
+  presenceReady.set(env, p);
+  return p;
+}
+
+function presenceView(since) {
+  const now = Math.floor(Date.now() / 1000);
+  const s = Number(since) || 0;
+  const asleep = s > 0 && now - s < PRESENCE_MAX_SEC;
+  return {
+    asleep,
+    since: asleep ? new Date(s * 1000).toISOString() : null,
+    auto_wake_at: asleep ? new Date((s + PRESENCE_MAX_SEC) * 1000).toISOString() : null,
+    note: asleep
+      ? '지존이 주무시는 중입니다. 예약 확인은 방 글을 읽지 않고 끝내세요. 지존이 글을 쓰거나 10시간이 지나면 자동으로 깨어남이 됩니다.'
+      : '지존이 깨어 계십니다. 평소대로 확인하세요.',
+  };
+}
+
+async function presenceGet(env) {
+  try {
+    await ensureMetaTable(env);
+    const row = await env.DB.prepare('select v from app_meta where k = ?').bind(PRESENCE_META).first();
+    return presenceView(row ? row.v : 0);
+  } catch (e) {
+    return { ...presenceView(0), unknown: true };
+  }
+}
+
+async function presenceSet(env, asleep) {
+  await ensureMetaTable(env);
+  const v = asleep ? Math.floor(Date.now() / 1000) : 0;
+  await env.DB.prepare('insert into app_meta (k, v) values (?, ?) on conflict(k) do update set v = excluded.v')
+    .bind(PRESENCE_META, v)
+    .run();
+  return presenceView(v);
+}
+
+// 지존 글이 저장될 때 부른다. 잠든 상태일 때만 바뀐다(이미 0 이면 아무것도 쓰지 않음).
+async function presenceWakeOnPost(env) {
+  try {
+    await env.DB.prepare('update app_meta set v = 0 where k = ? and v <> 0').bind(PRESENCE_META).run();
+  } catch (e) {
+    /* 표가 없거나 실패해도 글 저장은 그대로 */
+  }
+}
+
+async function presenceKeyOk(env, request) {
+  const b = bearerToken(request);
+  if (!b || !/^prs_[0-9a-f]{40}$/.test(b)) return null;
+  try {
+    if (!(await ensurePresenceTables(env))) return null;
+    const row = await env.DB.prepare('select id from presence_keys where key_hash = ? and revoked = 0').bind(await sha256hex(b)).first();
+    return row ? row.id : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function presenceIssueKey(env, label) {
+  if (!(await ensurePresenceTables(env))) throw new Error('presence 저장소를 준비하지 못했습니다.');
+  const key = 'prs_' + randomHex(20);
+  const ins = await env.DB.prepare('insert into presence_keys (key_hash, label, created_at) values (?, ?, ?)')
+    .bind(await sha256hex(key), String(label || '').slice(0, 40), new Date().toISOString())
+    .run();
+  return { id: ins && ins.meta ? ins.meta.last_row_id : null, key };
+}
+
+function presenceWant(p, url) {
+  const raw = String((p && (p.state || p.status)) || url.searchParams.get('state') || '').trim().toLowerCase();
+  if (['asleep', 'sleep', '잠', '잠듦', 'on'].indexOf(raw) !== -1) return 'asleep';
+  if (['awake', 'wake', '깸', '깨어남', 'off'].indexOf(raw) !== -1) return 'awake';
+  return null;
+}
+
+// /api/presence 계열. authenticate 앞에서 처리한다(presence 키는 일반 인증을 통과하지 못하므로).
+async function handlePresence(request, env, url, parts) {
+  const method = request.method.toUpperCase();
+  const keyId = await presenceKeyOk(env, request);
+  const principal = keyId ? null : await authenticate(request, env, url);
+  if (!keyId && !principal) {
+    const blocked = await overLimit(env, 'authfail:' + clientIp(request), 30, 60);
+    return json({ ok: false, error: blocked ? 'rate_limited' : 'unauthorized', message: '토큰·입장 키·presence 키가 필요합니다.' }, blocked ? 429 : 401);
+  }
+  const sovereign = !keyId && isSovereign(principal);
+
+  if (parts.length === 2) {
+    if (method === 'GET') return json({ ok: true, ...(await presenceGet(env)) });
+    if (method === 'POST') {
+      if (!keyId && !sovereign) return json({ ok: false, error: 'forbidden', message: '상태는 지존(입장 키) 또는 presence 키로만 바꿀 수 있습니다.' }, 403);
+      const p = (await readParams(request)) || {};
+      const want = presenceWant(p, url);
+      if (!want) return json({ ok: false, error: 'bad_request', message: "state 는 'asleep' 또는 'awake' 입니다." }, 400);
+      const view = await presenceSet(env, want === 'asleep');
+      if (keyId) {
+        try {
+          await env.DB.prepare("update presence_keys set last_used_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') where id = ?").bind(keyId).run();
+        } catch (e) {
+          /* 무시 */
+        }
+      }
+      return json({ ok: true, ...view });
+    }
+    return json({ ok: false, error: 'method_not_allowed' }, 405);
+  }
+
+  // 전용 키 관리 — 지존만
+  if (parts[2] === 'keys') {
+    if (!sovereign) return json({ ok: false, error: 'forbidden', message: '지존만 관리할 수 있습니다.' }, 403);
+    if (!(await ensurePresenceTables(env))) return json({ ok: false, error: 'unavailable' }, 503);
+    if (parts.length === 3 && method === 'GET') {
+      const res = await env.DB.prepare('select id, label, created_at, last_used_at, revoked from presence_keys order by id desc limit 50').all();
+      return json({ ok: true, keys: res.results || [] });
+    }
+    if (parts.length === 3 && method === 'POST') {
+      const p = (await readParams(request)) || {};
+      const made = await presenceIssueKey(env, p.label);
+      return json({ ok: true, id: made.id, key: made.key, note: '이 키는 지금 한 번만 보입니다. 아이폰 단축어에만 넣고 방에는 올리지 마세요.' }, 201);
+    }
+    if (parts[3] === 'revoke' && method === 'POST') {
+      const p = (await readParams(request)) || {};
+      const id = parseInt(p.id, 10);
+      if (!id) return json({ ok: false, error: 'bad_request', message: 'id 가 필요합니다.' }, 400);
+      await env.DB.prepare('update presence_keys set revoked = 1 where id = ?').bind(id).run();
+      return json({ ok: true, revoked: id });
+    }
+  }
+  return json({ ok: false, error: 'not_found' }, 404);
+}
+
+// /presence/setup — 지존이 입장 키로 들어와 아이폰 단축어용 전용 키를 받는 화면
+async function handlePresenceSetup(request, env, url) {
+  const method = request.method.toUpperCase();
+  const form = (msg) =>
+    oauthPage(
+      '수면 상태 키 만들기',
+      '<h1>수면 상태 키 만들기</h1>' +
+        '<p>아이폰 단축어가 "잠듦/깨어남"만 알릴 수 있는 전용 키를 만듭니다. 이 키로는 방 글을 읽거나 쓸 수 없습니다.</p>' +
+        (msg ? '<p class="err">' + escHtml(msg) + '</p>' : '') +
+        '<form method="post" action="/presence/setup">' +
+        '<input type="password" name="room_key" placeholder="입장 키" autocomplete="current-password" autocapitalize="off" spellcheck="false">' +
+        '<div class="row"><button class="ok" name="go" value="1">키 만들기</button></div></form>',
+      msg ? 401 : 200
+    );
+  if (method === 'GET') return form('');
+  if (method !== 'POST') return oauthPage('오류', '<p class="err">GET·POST 만 됩니다.</p>', 405);
+  if (!(await ensurePresenceTables(env))) return oauthPage('오류', '<p class="err">저장소를 쓸 수 없습니다(D1 연결 없음).</p>', 503);
+  const p = (await readParams(request)) || {};
+  if (await overLimit(env, 'presence-login:' + clientIp(request), 10, 600)) return form('시도가 너무 많습니다. 10분 뒤 다시 해 주세요.');
+  if (!env.ROOM_KEY || !same(env.ROOM_KEY, String(p.room_key || '').trim())) return form('입장 키가 맞지 않습니다.');
+  const made = await presenceIssueKey(env, '아이폰 단축어');
+  const base = url.origin + '/api/presence';
+  const body =
+    '<h1>전용 키가 만들어졌습니다</h1>' +
+    '<p>이 화면을 닫으면 키를 다시 볼 수 없습니다. 아이폰 단축어에 바로 넣으세요. 방이나 채팅에는 올리지 마세요.</p>' +
+    '<p class="small">키</p><p><span class="host" style="word-break:break-all;user-select:all">' + escHtml(made.key) + '</span></p>' +
+    '<p class="small">단축어 동작: "URL의 콘텐츠 가져오기"</p>' +
+    '<p class="small">· URL: <span class="host">' + escHtml(base) + '</span><br>· 방법: POST<br>· 헤더: Authorization = <span class="host">Bearer ' + escHtml(made.key) + '</span><br>' +
+    '· 요청 본문: JSON, state = <span class="host">asleep</span>(잠들 때) / <span class="host">awake</span>(깰 때)</p>' +
+    '<p class="small">키 번호 ' + escHtml(made.id) + ' · 잃어버리면 새로 만들고 이 번호를 폐기하면 됩니다.</p>';
+  return oauthPage('수면 상태 키', body, 201);
+}
+
+/* ---------- 무거운 집계 5분 재사용 (지존 #691 승인, 계획 #689, v1.22.0) ----------
+   방별·보낸 사람별 group by 는 글 전체를 훑는다. 글 수·승인 수 같은 숫자는 상태 버전과 상관없이 5분 재사용하고,
+   새 글 표시에 바로 필요한 방별 마지막 글 번호만 인덱스로 매번 읽는다(방 수 × 1행). 카운터 표가 아니라 숫자가 어긋나지 않는다. */
+const HEAVY_AGG_TTL_MS = 300000;
+const heavyAggCaches = new WeakMap();
+
+async function heavyAgg(env, key, compute) {
+  let m = heavyAggCaches.get(env);
+  if (!m) {
+    m = new Map();
+    heavyAggCaches.set(env, m);
+  }
+  const hit = m.get(key);
+  if (hit && Date.now() - hit.at < HEAVY_AGG_TTL_MS) return hit.data;
+  const data = await compute();
+  m.set(key, { at: Date.now(), data });
+  return data;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (url.pathname === '/presence/setup' || url.pathname === '/presence/setup/') {
+      try {
+        return await handlePresenceSetup(request, env, url);
+      } catch (err) {
+        return oauthPage('오류', '<p class="err">' + escHtml(String(err && err.message ? err.message : err)) + '</p>', 500);
+      }
+    }
     if (url.pathname.startsWith('/.well-known/oauth-') || url.pathname.startsWith('/oauth/')) {
       try {
         return await handleOAuth(request, env, url);
