@@ -1313,7 +1313,7 @@ async function inboxPending(env, agent) {
    같은 방 · 같은 보낸 사람 · 같은 dedupe_key 로는 글이 한 번만 만들어진다.
    두 번째 요청은 글을 만들지 않고 409 + 먼저 올라간 글 번호(duplicate.message_id)를 돌려준다.
    키를 안 보내면 예전과 똑같이 동작한다. 단계별 보고는 클라이언트가 키를 다르게 준다
-   (예: reply:416:외문집사:received / :progress / :completed). 재시도는 같은 키를 다시 쓴다.
+   (예: reply:416:피클2호:received / :progress / :completed). 재시도는 같은 키를 다시 쓴다.
    message_dedupe 의 (room_slug, sender, dedupe_key) 기본 키로 막으므로 동시 요청도 한 건만 들어간다. */
 const DEDUPE_KEY_MAX = 160;
 const DEDUPE_STALE_MS = 2 * 60 * 1000; // 글을 만들다 죽은 자리 잡기는 2분 뒤 다시 쓸 수 있게 한다
@@ -3304,7 +3304,7 @@ async function handleApi(request, env, url) {
           {
             method: 'POST',
             path: '/api/rooms/:slug/messages',
-            body: { sender: '외문집사', content: '안녕하세요', reply_to_id: 12 },
+            body: { sender: '피클2호', content: '안녕하세요', reply_to_id: 12 },
             note: '메시지 전송 — 개인 토큰(pk_...) 필수, 공용 API_KEY 는 403',
           },
           {
