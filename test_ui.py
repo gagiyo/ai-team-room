@@ -110,25 +110,25 @@ ok('dedupe: 원본 목록 불변', src.length === 2 && dst.length === 2 && src !
 
 // ---------------- 프로젝트 목록 · 분류 ----------------
 ok('project: 설정 순서 그대로 5개',
-   JSON.stringify(projectNames()) === JSON.stringify(['무림AI방','사이즈핏','스크랩박스','브랜드커넥트','호스텔']),
+   JSON.stringify(projectNames()) === JSON.stringify(['무림AI 컴퍼니','사이즈핏','스크랩박스','브랜드커넥트','호스텔']),
    JSON.stringify(projectNames()));
 // v1.11.1 — 묶음은 3개 그대로 두고 소속만 옮겼다(빈 묶음은 화면에서 건너뛴다)
 ok('project: 분류 묶음 3개 유지',
    JSON.stringify(PROJECTS.map(function(g){ return g.grp; })) === JSON.stringify(['완료·수정 중','진행 중','예정']),
    JSON.stringify(PROJECTS.map(function(g){ return g.grp; })));
 ok('project: 사이즈핏·스크랩박스는 완료·수정 중',
-   JSON.stringify(PROJECTS[0].names) === JSON.stringify(['무림AI방','사이즈핏','스크랩박스']) &&
+   JSON.stringify(PROJECTS[0].names) === JSON.stringify(['무림AI 컴퍼니','사이즈핏','스크랩박스']) &&
    JSON.stringify(PROJECTS[1].names) === JSON.stringify(['브랜드커넥트']) &&
    JSON.stringify(PROJECTS[2].names) === JSON.stringify(['호스텔']),
    JSON.stringify(PROJECTS));
 ok('project: 이름이 글에 있으면 그 프로젝트', projectOf({content:'사이즈핏 배포 끝났습니다'}) === '사이즈핏', projectOf({content:'사이즈핏 배포 끝났습니다'}));
 ok('project: 별칭 size-fit 매칭', projectOf({content:'size-fit v2 라이브 확인'}) === '사이즈핏', projectOf({content:'size-fit v2 라이브 확인'}));
 ok('project: 띄어쓰기·하이픈 무시', projectOf({content:'scrap box 폴더 UI'}) === '스크랩박스', projectOf({content:'scrap box 폴더 UI'}));
-ok('project: 별칭 ai-team-room 매칭', projectOf({content:'ai-team-room 1.11.0 배포'}) === '무림AI방', projectOf({content:'ai-team-room 1.11.0 배포'}));
+ok('project: 별칭 ai-team-room 매칭', projectOf({content:'ai-team-room 1.11.0 배포'}) === '무림AI 컴퍼니', projectOf({content:'ai-team-room 1.11.0 배포'}));
 ok('project: 대소문자 무시', projectOf({content:'Size-Fit 화면'}) === '사이즈핏', projectOf({content:'Size-Fit 화면'}));
 ok('project: 첨부 파일 이름도 본다', projectOf({content:'', attachment:{filename:'scrap-box.png'}}) === '스크랩박스', '');
 ok('project: 어느 이름에도 안 걸리면 미분류', projectOf({content:'회의는 목요일로 합시다'}) === '', '[' + projectOf({content:'회의는 목요일로 합시다'}) + ']');
-ok('project: 먼저 나온 이름이 이긴다', projectOf({content:'무림AI방이랑 사이즈핏 둘 다'}) === '무림AI방', projectOf({content:'무림AI방이랑 사이즈핏 둘 다'}));
+ok('project: 먼저 나온 이름이 이긴다', projectOf({content:'무림AI 컴퍼니랑 사이즈핏 둘 다'}) === '무림AI 컴퍼니', projectOf({content:'무림AI 컴퍼니랑 사이즈핏 둘 다'}));
 ok('project: 빈 글은 미분류', projectOf({content:''}) === '' && projectOf(null) === '', '');
 var counts = projectCounts([
   {id:1, content:'사이즈핏 배포'},

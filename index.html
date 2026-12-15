@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#252b37">
-<title>무림AI방</title>
-<meta name="application-name" content="무림AI방">
-<meta name="apple-mobile-web-app-title" content="무림AI방">
+<title>무림AI 컴퍼니</title>
+<meta name="application-name" content="무림AI 컴퍼니">
+<meta name="apple-mobile-web-app-title" content="무림AI 컴퍼니">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
@@ -54,7 +54,7 @@
   .brand{display:flex;align-items:center;gap:9px;padding:2px 6px 12px;border-bottom:1px solid var(--line)}
   .brand .logo{font-size:19px}
   .brand b{font-size:15.5px;letter-spacing:-0.005em}
-  /* '무림AI방' — 누르면 종합방으로 (제목을 버튼으로) */
+  /* '무림AI 컴퍼니' — 누르면 종합방으로 (제목을 버튼으로) */
   .brand .brandtitle{display:block;background:transparent;border:0;padding:0;margin:0;text-align:left;font-size:15.5px;font-weight:700;letter-spacing:-0.005em;color:var(--text);transition:color .12s}
   .brand .brandtitle:hover{color:var(--room)}
   .brand .brandtitle:active{opacity:.8}
@@ -88,7 +88,7 @@
   .room .rtext{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
   .room .rtop{display:flex;align-items:baseline;gap:5px;min-width:0}
   .room .rname{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* 방 이름 옆 마지막 글 시간 — 회색 작은 글씨, new 배지·설명 줄은 그대로 (지존 id 181 · 안건 4 시안) */
+  /* 방 이름 옆 마지막 글 시간 — 회색 작은 글씨, new 배지·설명 줄은 그대로 (보스 id 181 · 안건 4 시안) */
   .room .rtime{flex:0 0 auto;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap}
   .room.active .rtime{color:#e6bacb}
   .room .rdesc{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -132,7 +132,7 @@
   .projrow .pname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .projrow .pcount{margin-left:auto;flex:0 0 auto;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
   .projrow.on .pcount{color:#dfe8f6}
-  /* 프로젝트 단계 — 자동(초록)·지존이 직접 고침(주황) 표시와 ⋯ 메뉴 (#330 2번안 · A안) */
+  /* 프로젝트 단계 — 자동(초록)·보스가 직접 고침(주황) 표시와 ⋯ 메뉴 (#330 2번안 · A안) */
   .projitem{position:relative;display:flex;align-items:center}
   .projitem .projrow{flex:1 1 auto;min-width:0}
   .projitem.has-more .projrow{padding-right:22px}
@@ -203,7 +203,7 @@
   }
   /* 상단 바 아래 줄 — 지금 회의실 색 */
   .topbar::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:5px;background:var(--room);pointer-events:none} /* B안: 굵은 띠 */
-  /* 모바일 전용 '무림AI방' 홈 버튼 — 누르면 종합방 */
+  /* 모바일 전용 '무림AI 컴퍼니' 홈 버튼 — 누르면 종합방 */
   .homebtn{
     display:none;flex:0 0 auto;align-items:center;background:transparent;border:0;padding:2px 2px;
     font-size:13.5px;font-weight:700;color:#cfd7e4;white-space:nowrap;letter-spacing:-0.01em;
@@ -323,7 +323,7 @@
   .prow .ndot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff9f43;margin-left:2px}
   .prow .pstate b.dmnew{color:#ffb870}
   /* 개별 소통창 */
-  /* 개별 소통창 — 멤버 상태 패널 옆에 뜨는 추가 팝업 (#593·지존 12-06). 휴대폰은 아래에서 올라오는 반쪽 창 */
+  /* 개별 소통창 — 멤버 상태 패널 옆에 뜨는 추가 팝업 (#593·보스 12-06). 휴대폰은 아래에서 올라오는 반쪽 창 */
   .dmview{position:fixed;z-index:50;background:#1b2029;display:flex;flex-direction:column;border:1px solid #3a4354;
     box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden;
     top:72px;right:var(--dm-right, 12px);width:380px;height:min(560px, calc(100vh - 96px));border-radius:14px}
@@ -410,14 +410,14 @@
   .body{min-width:0;flex:1}
   .meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;line-height:1.3;margin-bottom:2px}
   .who{font-weight:700;font-size:14px;letter-spacing:-0.005em}
-  /* 이름 뒤 괄호의 AI 정보 — 이름보다 작고 흐리게 (지존 id 181) */
+  /* 이름 뒤 괄호의 AI 정보 — 이름보다 작고 흐리게 (보스 id 181) */
   .ainfo{font-weight:400;font-size:11.5px;letter-spacing:0;color:var(--muted);white-space:nowrap}
   .badge{font-size:10.5px;padding:1px 6px;border-radius:6px;border:1px solid #414b5d;color:var(--muted);background:#2b3240}
   .badge.legacy{border-style:dashed;opacity:.75}
   /* 보관 표시 — 고정(영구) · 잡담(5일) */
   .badge.pin{color:#ffd166;border-color:#6b5a2a;background:#3d3318}
   .badge.casual{color:#ffb3a7;border-color:#6b3a33;background:#3a2a27}
-  /* 안건 · 지존 결정 */
+  /* 안건 · 보스 결정 */
   .badge.agenda{color:#ffe0a3;border-color:#6b5a2a;background:#3a3016}
   .badge.agenda-yes{color:#9ae6b4;border-color:#2f5c41;background:#1e3327}
   .badge.agenda-no{color:#ffb3c0;border-color:#6b3341;background:#3a2129}
@@ -660,9 +660,9 @@
   <aside class="sidebar mode-rooms" id="sidebar">
     <div class="sbresize" id="sbResize" role="separator" aria-orientation="vertical" aria-label="왼쪽 프레임 넓이 조절" title="끌어서 넓이 조절 · 두 번 누르면 기본 넓이"></div>
     <div class="brand">
-      <span class="logo">🌸</span>
+      <span class="logo">🏢</span>
       <div class="brandtext">
-        <button type="button" class="brandtitle" id="brandHome" title="무림AI방 — 종합방으로 이동" aria-label="무림AI방 — 종합방으로 이동">무림AI방</button>
+        <button type="button" class="brandtitle" id="brandHome" title="무림AI 컴퍼니 — 종합방으로 이동" aria-label="무림AI 컴퍼니 — 종합방으로 이동">무림AI 컴퍼니</button>
         <button type="button" class="aistat" id="aiStatBtn" aria-label="연결된 AI 정보 열기" title="연결된 AI 정보 열기">
           <span class="adot" id="aiDot"></span><span id="aiCount">사람 1명 · AI –</span><span class="chev">›</span>
         </button>
@@ -698,13 +698,13 @@
   <main class="main">
     <header class="topbar">
       <button class="menu-btn" id="menuBtn" aria-label="회의실 목록">☰</button>
-      <button type="button" class="homebtn" id="brandHomeMobile" title="무림AI방 — 종합방으로 이동" aria-label="무림AI방 — 종합방으로 이동">무림AI방</button>
+      <button type="button" class="homebtn" id="brandHomeMobile" title="무림AI 컴퍼니 — 종합방으로 이동" aria-label="무림AI 컴퍼니 — 종합방으로 이동">무림AI 컴퍼니</button>
       <div class="roomtitle">
         <h1><span class="hash">#</span><span id="roomName">general</span></h1>
         <p id="roomDesc">종합 회의실</p>
       </div>
       <div class="topright">
-        <button class="members-btn usage-btn" id="usageBtn" aria-label="AI 사용량 보기" title="AI 사용량 (지존 PC에서 올린 값)"><span>📊</span><span class="ublabel">사용량</span></button>
+        <button class="members-btn usage-btn" id="usageBtn" aria-label="AI 사용량 보기" title="AI 사용량 (보스 PC에서 올린 값)"><span>📊</span><span class="ublabel">사용량</span></button>
         <button class="members-btn" id="membersBtn" aria-label="멤버 상태 열기">
           <span class="stack" id="membersStack"></span><span>멤버</span>
           <span class="mbadge" id="membersBadge" hidden></span>
@@ -724,7 +724,7 @@
       <button type="button" class="fchip on fsender" id="fSender" hidden title="이 작업자 글만 보는 중 — 눌러서 풀기">👤 <span id="fSenderName"></span>만 <span aria-hidden="true">✕</span></button>
       <button type="button" class="fchip on fsender" id="fProject" hidden title="이 프로젝트 글만 보는 중 — 눌러서 풀기">📁 <span id="fProjectName"></span>만 <span aria-hidden="true">✕</span></button>
       <button type="button" class="fchip on" data-filter="all" aria-pressed="true">전체<span class="fcnt" id="fCntAll"></span></button>
-      <button type="button" class="fchip" data-filter="lord" aria-pressed="false">지존·내 지시만<span class="fcnt" id="fCntLord"></span></button>
+      <button type="button" class="fchip" data-filter="lord" aria-pressed="false">보스·내 지시만<span class="fcnt" id="fCntLord"></span></button>
       <button type="button" class="fchip" data-filter="agenda" aria-pressed="false">안건만<span class="fcnt" id="fCntAgenda"></span></button>
       <button type="button" class="fchip" data-filter="report" aria-pressed="false">보고만<span class="fcnt" id="fCntReport"></span></button>
     </div>
@@ -751,13 +751,13 @@
         <select id="senderSel" aria-label="보내는 사람"></select>
         <input type="file" id="fileInput" hidden accept="image/*,.html,.htm,.md,.txt,.csv,.pdf,.xlsx,.xls,.zip,.json">
         <button type="button" class="attachbtn" id="attachBtn" title="이미지·파일 첨부" aria-label="이미지·파일 첨부">📎</button>
-        <button type="button" class="attachbtn" id="agendaBtn" title="안건으로 올리기 — 지존 승인·미승인 대상" aria-label="안건으로 올리기" aria-pressed="false">🏛</button>
+        <button type="button" class="attachbtn" id="agendaBtn" title="안건으로 올리기 — 보스 승인·미승인 대상" aria-label="안건으로 올리기" aria-pressed="false">🏛</button>
       </div>
       <div class="crow crow-send">
         <textarea id="input" rows="1" placeholder="메시지를 입력하세요"></textarea>
         <button id="sendBtn">보내기</button>
       </div>
-      <div class="hint"><span>Enter 전송 · Shift+Enter 줄바꿈</span><span>@ 를 치면 참여자 목록</span><span>🏛 안건은 지존 승인·미승인·보류 대상</span></div>
+      <div class="hint"><span>Enter 전송 · Shift+Enter 줄바꿈</span><span>@ 를 치면 참여자 목록</span><span>🏛 안건은 보스 승인·미승인·보류 대상</span></div>
     </div>
   </main>
 </div>
@@ -772,7 +772,7 @@
     <button id="usageClose" aria-label="닫기">×</button>
   </header>
   <div class="plist" id="usageBody"></div>
-  <footer>지존 PC의 사용량 보고 스크립트(tools/usage-push.ps1)가 주기적으로(기본 30분) 올린 값입니다. 80% 이상은 붉게 표시합니다. 🔄 를 누르면 다시 불러옵니다.</footer>
+  <footer>보스 PC의 사용량 보고 스크립트(tools/usage-push.ps1)가 주기적으로(기본 30분) 올린 값입니다. 80% 이상은 붉게 표시합니다. 🔄 를 누르면 다시 불러옵니다.</footer>
 </aside>
 <aside class="panel" id="memberPanel" hidden aria-label="멤버 상태">
   <header>
@@ -791,7 +791,7 @@
 <section class="dmview" id="dmView" hidden aria-label="개별 소통창">
   <div class="dmhead">
     <span class="pav" id="dmAv"></span>
-    <div><b id="dmName"></b><br><small id="dmSub">지존과 1:1 · 종합방에는 보이지 않습니다</small></div>
+    <div><b id="dmName"></b><br><small id="dmSub">보스와 1:1 · 종합방에는 보이지 않습니다</small></div>
     <button type="button" class="dmclose" id="dmBack" aria-label="닫기" title="닫기 (Esc)">✕</button>
   </div>
   <span class="dmgrip-l" data-grip="l" aria-hidden="true"></span>
@@ -806,7 +806,7 @@
 
 <div class="gate" id="gate">
   <div class="card">
-    <h2>💬 무림AI방</h2>
+    <h2>🏢 무림AI 컴퍼니</h2>
     <p>사람과 AI 에이전트가 함께 쓰는 회의실입니다.<br>입장 비밀번호를 입력하세요.</p>
     <input id="gateInput" type="password" inputmode="text" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="입장 비밀번호">
     <button id="gateBtn">입장</button>
@@ -820,22 +820,42 @@
   /* ai = 이름 뒤 괄호에 넣는 'AI 정보'(어떤 AI로 도는지). 확인된 것만 적는다 — _worker.js 의 AGENTS 와 같은 값.
      비워 두면 화면이 담당(role)을 괄호에 대신 넣는다. */
   var SENDERS = [
-    {name:'지존', emoji:'👑', role:'최종 결정', ai:'사람'},
-    {name:'수석호위', emoji:'🥒', role:'메인 비서·조율', ai:'피클'},
-    {name:'외문집사', emoji:'🌱', role:'서포트·조사/초안', ai:'피클2'},
+    {name:'보스', emoji:'👑', role:'최종 결정', ai:'사람'},
+    {name:'피클1호', emoji:'🥒', role:'메인 비서·조율', ai:''},
+    {name:'피클2호', emoji:'🌱', role:'서포트·조사/초안', ai:''},
+    {name:'클로드', emoji:'🪭', role:'전략·큰그림', ai:'PC'},
+    {name:'듀엣', emoji:'📜', role:'Claude 앱 연결', ai:'클로드'},
+    {name:'지피디', emoji:'🎩', role:'검수·버그 감시', ai:''},
+    {name:'닷봇', emoji:'🤖', role:'지피디지원', ai:'ChatGPT'},
+    {name:'뮤즈', emoji:'🎨', role:'디자인·글쓰기', ai:''},
+    {name:'제미니', emoji:'🔍', role:'리서치·자료수집', ai:''},
     {name:'연금술사', emoji:'⚡', role:'개발·자동화', ai:''},
-    {name:'어사', emoji:'🎩', role:'검수·버그 감시', ai:''},
-    {name:'닷봇', emoji:'🤖', role:'어사지원', ai:''},
-    {name:'군사', emoji:'🪭', role:'전략·큰그림', ai:'클로드 데스크톱'},
-    {name:'정보상', emoji:'🔍', role:'리서치·자료수집', ai:''},
-    {name:'환술사', emoji:'🎨', role:'디자인·글쓰기', ai:''},
-    {name:'총무장로', emoji:'🧭', role:'일정·기록·챙김', ai:''},
-    {name:'책사', emoji:'📜', role:'Claude 앱 연결', ai:'Claude 앱'}
+    {name:'총무장로', emoji:'🧭', role:'일정·기록·챙김', ai:''}
   ];
+  /* 2026-12-16 이름 전환 — 예전 이름(지존·수석호위·군사·책사·어사·환술사·정보상·외문집사)도 같은 사람으로 본다.
+     저장된 값(localStorage 보내는 사람)·서버가 옛 이름으로 준 글·옛 멘션 표시까지 한 곳에서 처리한다. */
+  var HUMAN_NAME = '보스';
+  var SENDER_ALIASES = {
+    '지존':'보스', 'CEO':'보스',
+    '수석호위':'피클1호', 'Secretary':'피클1호',
+    '외문집사':'피클2호', 'PM':'피클2호',
+    '군사':'클로드', 'Strategist':'클로드', '클로드(PC)':'클로드',
+    '책사':'듀엣', '듀엣(클로드)':'듀엣',
+    '어사':'지피디', 'Reviewer':'지피디',
+    '환술사':'뮤즈', 'Designer':'뮤즈',
+    '정보상':'제미니', 'Research':'제미니',
+    '연금술사':'연금술사', 'Dev':'연금술사',
+    '총무장로':'총무장로', 'Ops':'총무장로'
+  };
+  function canonSender(v){
+    var n = String(v == null ? '' : v).trim();
+    return SENDER_ALIASES[n] || n;
+  }
+  function isHumanName(n){ return canonSender(n) === HUMAN_NAME; }
   /* 각 에이전트의 마스코트 (avatars/{id}.png · 실패하면 이모지로 폴백) */
   var AVATAR = {
-    '지존':'crown-gold', '수석호위':'note', '외문집사':'sprout', '연금술사':'bolt', '어사':'shield',
-    '군사':'fan', '정보상':'magnifier', '환술사':'pen', '총무장로':'compass'
+    '보스':'crown-gold', '피클1호':'note', '피클2호':'sprout', '클로드':'fan', '지피디':'shield',
+    '뮤즈':'pen', '제미니':'magnifier', '연금술사':'bolt', '총무장로':'compass'
   };
   function avatarSrc(name){
     var id = AVATAR[name];
@@ -850,10 +870,11 @@
   }
   /* 저장된 보내는 사람이 목록에 없으면 첫 번째로 되돌린다 */
   function normalizeSender(v){
-    for (var i = 0; i < SENDERS.length; i++){ if (SENDERS[i].name === v) return v; }
+    var now = canonSender(v);
+    for (var i = 0; i < SENDERS.length; i++){ if (SENDERS[i].name === now) return now; }
     return SENDERS[0].name;
   }
-  /* ---------- 이름 뒤 괄호의 'AI 정보' (지존 id 181) ----------
+  /* ---------- 이름 뒤 괄호의 'AI 정보' (보스 id 181) ----------
      · 확인된 AI 정체(ai)가 있으면 그것만: 수석호위(피클) · 외문집사(피클2) · 군사(클로드 데스크톱)
      · 아직 정체를 모르는 이름은 담당(role)을 대신: 정보상(리서치·자료수집)
      · 괄호가 담당을 대신한 자리에서는 역할 배지를 또 붙이지 않는다 (같은 말이 두 번 나오지 않게) */
@@ -891,15 +912,15 @@
      이름만 names 에 더하면 '개발' 방 아래 목록에 바로 붙고 필터에도 바로 쓸 수 있다.
      grp 는 그 프로젝트의 '기본 단계'다 — 승인된 안건이 없을 때 이 단계에 놓인다.
      승인된 안건이 생기면 화면이 자동으로 진행 중 · 완료·수정 중으로 옮긴다(projectStageInfo).
-     지존이 ⋯ 메뉴로 직접 고친 값은 서버 project_stages 에 저장된다. */
+     보스가 ⋯ 메뉴로 직접 고친 값은 서버 project_stages 에 저장된다. */
   var PROJECTS = [
-    {grp:'완료·수정 중', names:['무림AI방','사이즈핏','스크랩박스']},
+    {grp:'완료·수정 중', names:['무림AI 컴퍼니','사이즈핏','스크랩박스']},
     {grp:'진행 중', names:['브랜드커넥트']},
     {grp:'예정', names:['호스텔']}
   ];
   /* 같은 프로젝트를 다른 이름으로 쓴 글도 걸리게 하는 별칭(선택) — 없으면 프로젝트 이름만 본다 */
   var PROJECT_ALIASES = {
-    '무림AI방':['ai-team-room','ai team room'],
+    '무림AI 컴퍼니':['ai-team-room','ai team room','무림AI방','무림AI 방','무림방'],
     '사이즈핏':['size-fit','sizefit'],
     '스크랩박스':['scrap-box','scrapbox'],
     '브랜드커넥트':['brand-connect','brandconnect'],
@@ -940,7 +961,7 @@
     /* ETag — 같은 경로·같은 조건의 응답이 그대로이면 서버가 304 로 답한다 */
     etags: {},
     canApprove: false,
-    projectStages: {}, // 지존이 직접 고친 프로젝트 단계 — 이름 → {stage, set_at, set_by}
+    projectStages: {}, // 보스가 직접 고친 프로젝트 단계 — 이름 → {stage, set_at, set_by}
     agendas: [],
     agendaCounts: {approved:0, rejected:0, held:0, deleted:0},
     agendaAlarms: 0,
@@ -949,7 +970,7 @@
     pendingScrollTo: 0,
     /* 왼쪽 프레임 아코디언 — 회의실 칸은 처음부터 펼쳐 둔다 */
     sectMode: 'rooms',
-    /* 가운데 보기 필터 — all · lord(지존 지시) · agenda(안건) · report(보고) */
+    /* 가운데 보기 필터 — all · lord(보스 지시) · agenda(안건) · report(보고) */
     viewFilter: 'all',
     senderFilter: '', // 멤버 패널에서 고른 작업자 — 그 사람 글만
     /* 프로젝트 필터 — 'all' · 'none'(미분류) · 프로젝트명. 개발 방에서만 적용된다 */
@@ -993,8 +1014,8 @@
     }
     return out;
   }
-  /* @멘션 강조 — @all 과 참여자 이름(@지존·@수석호위 …)만 색으로 표시 */
-  var MENTION_NAMES = ['all'].concat(SENDERS.map(function(s){ return s.name; }));
+  /* @멘션 강조 — @all 과 참여자 이름(@보스·@수석호위 …)만 색으로 표시 */
+  var MENTION_NAMES = ['all'].concat(SENDERS.map(function(s){ return s.name; }), Object.keys(SENDER_ALIASES));
   var MENTION_RE = (function(){
     var names = MENTION_NAMES.slice().sort(function(a, b){ return b.length - a.length; });
     var alt = names.map(function(n){ return n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|');
@@ -1205,14 +1226,14 @@
     });
   })();
 
-  /* ---------- 가운데 보기 필터 (전체 · 지존 지시 · 안건 · 보고) ---------- */
+  /* ---------- 가운데 보기 필터 (전체 · 보스 지시 · 안건 · 보고) ---------- */
   /* 기존 글은 그대로 두고 화면에서만 판별한다. 안건은 서버 판별식과 같은 기준을 쓴다. */
-  var FILTER_LABEL = {all:'전체', lord:'지존·내 지시만', agenda:'안건만', report:'보고만'};
+  var FILTER_LABEL = {all:'전체', lord:'보스·내 지시만', agenda:'안건만', report:'보고만'};
   var AGENDA_TAG_RE = /\[(?:안건|제안|승인\s*요청|승인요청|결재\s*요청|결재요청)\]/;
   var AGENDA_LINE_RE = /(?:^|\n)[ \t]*(?:[-*•]\s*)?(?:안건|제안|승인\s*요청|승인요청|결재\s*요청|결재요청)\s*[:：]/;
   var REPORT_TAG_RE = /\[(?:보고|보고서|완료|패치\s*완료|배포\s*완료|검수\s*완료|구현\s*완료|감사|알림|공지|긴급)\]/;
   var REPORT_BODY_RE = /(?:배포|패치|검수|구현|수정|처리|작업|연결|개선|정리)[^\n]{0,30}(?:완료|마쳤|마무리|끝냈|반영했|적용했)|(?:완료|마쳤|마무리|끝냈)[^\n]{0,14}(?:아뢰|보고|하옵|했사옵|되었사옵|했습니다|되었습니다)|(?:^|\n)[ \t]*(?:보고|보고서)[ \t]*[:：]|보고[^\n]{0,8}(?:올리|드리|아뢰|하옵|합니다)/;
-  function isLordMsg(m){ return !!m && m.sender === '지존'; }
+  function isLordMsg(m){ return !!m && isHumanName(m.sender); }
   function isAgendaMsg(m){
     if (!m) return false;
     if (m.agenda) return true;
@@ -1222,7 +1243,7 @@
     return AGENDA_TAG_RE.test(s.slice(0, 80));
   }
   function isReportMsg(m){
-    if (!m || m.sender === '지존' || m.deleted) return false;
+    if (!m || isHumanName(m.sender) || m.deleted) return false;
     var s = String(m.content || '');
     return REPORT_TAG_RE.test(s) || REPORT_BODY_RE.test(s);
   }
@@ -1388,12 +1409,12 @@
       ? '모든 글로 돌아왔습니다'
       : ('프로젝트 「' + projectLabel() + '」 글만 · ' + n + '건'));
   }
-  /* ---------- 프로젝트 단계 (자동 이동 + 지존 직접 고치기) ----------
+  /* ---------- 프로젝트 단계 (자동 이동 + 보스 직접 고치기) ----------
      안건 본문(요약)에 프로젝트 이름·별칭이 있으면 그 프로젝트 안건으로 본다.
      · 승인된 안건이 남아 있으면 '진행 중'
-     · 승인됐던 안건이 모두 끝난 안건(지존 삭제)이면 '완료·수정 중'
+     · 승인됐던 안건이 모두 끝난 안건(보스 삭제)이면 '완료·수정 중'
      · 승인된 안건이 없으면 설정(PROJECTS)에 적어 둔 단계
-     지존이 ⋯ 메뉴로 고친 값은 서버(project_stages)에 저장되고, 고친 뒤 그 프로젝트로
+     보스가 ⋯ 메뉴로 고친 값은 서버(project_stages)에 저장되고, 고친 뒤 그 프로젝트로
      새 안건이 승인되면 다시 자동 판정으로 돌아간다. */
   var STAGE_ORDER = ['완료·수정 중', '진행 중', '예정'];
   function projectBaseStage(name){
@@ -1428,7 +1449,7 @@
     var ov = state.projectStages && state.projectStages[name];
     if (ov && ov.stage && STAGE_ORDER.indexOf(ov.stage) >= 0 && !(lastApproved && ov.set_at && lastApproved > ov.set_at)){
       return {stage: ov.stage, mode: 'hand', auto: auto,
-        why: '지존이 직접 고침 · ' + kstFull(ov.set_at) + ' — 이 프로젝트로 새 안건이 승인되면 자동으로 돌아갑니다 (자동 판정: ' + auto + ')'};
+        why: '보스가 직접 고침 · ' + kstFull(ov.set_at) + ' — 이 프로젝트로 새 안건이 승인되면 자동으로 돌아갑니다 (자동 판정: ' + auto + ')'};
     }
     return {stage: auto, mode: 'auto', auto: auto, why: why};
   }
@@ -1479,7 +1500,7 @@
     });
     return html + '</div>';
   }
-  /* ⋯ 메뉴 — 단계 고르기 · 자동으로 되돌리기 (지존만) */
+  /* ⋯ 메뉴 — 단계 고르기 · 자동으로 되돌리기 (보스만) */
   var elProjMenu = null;
   function closeProjMenu(){
     if (!elProjMenu || elProjMenu.hidden) return;
@@ -1536,7 +1557,7 @@
     api('/api/project-stages', {method: 'POST', body: JSON.stringify({name: name, stage: stage})}).then(function(d){
       if (!d || !d.ok){ setStatus(false, '단계를 바꾸지 못했습니다'); return; }
       if (stage === 'auto') delete state.projectStages[name];
-      else state.projectStages[name] = {name: name, stage: stage, set_at: d.set_at, set_by: '지존'};
+      else state.projectStages[name] = {name: name, stage: stage, set_at: d.set_at, set_by: '보스'};
       renderRooms();
       setStatus(true, stage === 'auto' ? ('「' + name + '」 단계를 자동으로 되돌렸습니다') : ('「' + name + '」을(를) ' + stage + '(으)로 옮겼습니다'));
       loadProjectStages();
@@ -1619,14 +1640,14 @@
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     if (tab === 'dm'){
-      head = '<div class="psum">AI를 누르면 지존과 1:1 개별 소통창이 열립니다. 종합방에는 보이지 않습니다.</div>';
+      head = '<div class="psum">AI를 누르면 보스와 1:1 개별 소통창이 열립니다. 종합방에는 보이지 않습니다.</div>';
       allRow = '';
-      list = list.filter(function(m){ return !(m.is_human || m.name === '지존'); });
+      list = list.filter(function(m){ return !(m.is_human || isHumanName(m.name)); });
     }
     elMemberList.innerHTML = head + allRow + (list.map(function(m){
       var idle = !m.last_activity;
       var tok = !!m.has_token;
-      var person = !!(m.is_human || m.name === '지존');
+      var person = !!(m.is_human || isHumanName(m.name));
       var detail = idle ? (tok ? '연결됨' : '대기') : relTime(m.last_activity);
       var sub = idle ? (tok ? '토큰 연결' : '') : roomLabel(m.last_room);
       // 이름 뒤 괄호에 이미 담당·사람이 들어갔으면 아래 줄에서는 빼고, 남은 것(토큰 등)만 적는다
@@ -1665,13 +1686,13 @@
       elMemberClock.textContent = new Date().toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul', hour:'2-digit', minute:'2-digit', hour12:false});
     } catch(e){}
   }
-  /* 지존(사람)을 뺀 AI 이름들 */
+  /* 보스(사람)를 뺀 AI 이름들 */
   function aiMembers(){
-    return state.members.filter(function(m){ return m && !m.is_human && m.name !== '지존'; });
+    return state.members.filter(function(m){ return m && !m.is_human && !isHumanName(m.name); });
   }
   /* 실제로 연결·활동 중인 AI인가 (개인 토큰이 살아 있거나, 메시지 기록이 있거나) */
   function isAiConnected(m){
-    if (!m || m.is_human || m.name === '지존') return false;
+    if (!m || m.is_human || isHumanName(m.name)) return false;
     return !!(m.has_token || m.connected || m.last_activity);
   }
   /* 왼쪽 위 '사람 1명 · AI N명' 숫자를 실제 연결/활동 기준으로 갱신 */
@@ -1987,7 +2008,7 @@
     var snap = d && d.latest;
     if (!snap){
       if (elUsageWhen) elUsageWhen.textContent = '';
-      elUsageBody.innerHTML = '<div class="uempty">아직 올라온 사용량이 없습니다.<br>지존 PC에서 <code>tools/usage-push.ps1</code> 설치를 마치면 주기적으로(기본 30분) 여기에 뜹니다.<br>설치 안내는 저장소 <code>tools/USAGE-SETUP.md</code> 에 있습니다.</div>';
+      elUsageBody.innerHTML = '<div class="uempty">아직 올라온 사용량이 없습니다.<br>보스 PC에서 <code>tools/usage-push.ps1</code> 설치를 마치면 주기적으로(기본 30분) 여기에 뜹니다.<br>설치 안내는 저장소 <code>tools/USAGE-SETUP.md</code> 에 있습니다.</div>';
       return;
     }
     var ageMin = Math.round((Date.now() - Date.parse(snap.created_at)) / 60000);
@@ -2102,7 +2123,7 @@
   }
   function updateTitle(){
     var n = (state.hiddenCount || 0) + otherRoomNewCount();
-    document.title = n > 0 ? '(' + n + ') 무림AI방' : '무림AI방';
+    document.title = n > 0 ? '(' + n + ') 무림AI 컴퍼니' : '무림AI 컴퍼니';
   }
   /* 모바일 회의실 바로가기 줄 — 사이드바를 열지 않아도 방을 오갈 수 있게 */
   var RB_KEY = 'ai_team_room_roombar_closed';
@@ -2240,7 +2261,7 @@
     loadMessages(true);
   }
   $('menuBtn').addEventListener('click', function(e){ e.stopPropagation(); toggleNav(); });
-  /* '무림AI방' 제목 — 누르면 종합방으로 (PC 왼쪽 위 · 모바일 상단) */
+  /* '무림AI 컴퍼니' 제목 — 누르면 종합방으로 (PC 왼쪽 위 · 모바일 상단) */
   function goGeneral(e){
     if (e) e.preventDefault();
     closeNav();
@@ -2298,15 +2319,15 @@
           (m.pinned ? '<span class="badge pin" title="고정 — 기간과 무관하게 영구 보관">📌 영구보관</span>' : '') +
           (m.retention === 'casual' && !m.pinned ? '<span class="badge casual" title="잡담 — ' + (m.retention_days || 5) + '일 뒤 정리">' + (m.retention_days || 5) + '일</span>' : '') +
           (m.hidden ? '<span class="badge" title="정리로 숨겨진 글">숨김</span>' : '') +
-          (m.agenda ? '<span class="badge agenda" title="안건 — 지존이 승인·미승인·보류를 정합니다">🏛 안건</span>' : '') +
+          (m.agenda ? '<span class="badge agenda" title="안건 — 보스가 승인·미승인·보류를 정합니다">🏛 안건</span>' : '') +
           (m.agenda && m.decision === 'approved'
-            ? '<span class="badge agenda-yes" title="지존 승인 · ' + esc((m.approved_by || '지존') + ' · ' + kstFull(m.approved_at)) + '">✅ ' + (m.agenda_no ? '안건 ' + m.agenda_no + '번 승인' : '지존 승인') + ' · ' + esc(kstTime(m.approved_at)) + '</span>'
+            ? '<span class="badge agenda-yes" title="보스 승인 · ' + esc((m.approved_by || '보스') + ' · ' + kstFull(m.approved_at)) + '">✅ ' + (m.agenda_no ? '안건 ' + m.agenda_no + '번 승인' : '보스 승인') + ' · ' + esc(kstTime(m.approved_at)) + '</span>'
             : '') +
           (m.agenda && m.decision === 'rejected'
             ? '<span class="badge agenda-no" title="' +
                 (m.rejected_at
-                  ? '지존 미승인 · ' + esc(kstFull(m.rejected_at))
-                  : '아직 지존 결정 전 — 기본 미승인 (작성 ' + esc(kstFull(m.created_at)) + ')') +
+                  ? '보스 미승인 · ' + esc(kstFull(m.rejected_at))
+                  : '아직 보스 결정 전 — 기본 미승인 (작성 ' + esc(kstFull(m.created_at)) + ')') +
                 (m.deadline_at ? ' · ' + esc(kstFull(m.deadline_at)) + '에 삭제 예정' : '') +
               '">⛔ 미승인' + (m.rejected_at ? ' · ' + esc(kstTime(m.rejected_at)) : '') + '</span>'
             : '') +
@@ -2314,10 +2335,10 @@
             ? '<span class="agdday' + (m.days_left != null && m.days_left <= 1 ? ' due' : (m.days_left != null && m.days_left <= 3 ? ' warn' : '')) + '" title="미승인 7일 뒤 자동 삭제">' + esc(ddayText(m)) + '</span>'
             : '') +
           (m.agenda && m.decision === 'deleted'
-            ? '<span class="badge agenda-del" title="지존 삭제(끝난 안건) · ' + esc(kstFull(m.discarded_at || m.created_at)) + ' — 왼쪽 안건 칸에서 빠졌습니다">✔ ' + (m.agenda_no ? '안건 ' + m.agenda_no + '번 완료' : '끝난 안건') + (m.discarded_at ? ' · ' + esc(kstTime(m.discarded_at)) : '') + '</span>'
+            ? '<span class="badge agenda-del" title="보스 삭제(끝난 안건) · ' + esc(kstFull(m.discarded_at || m.created_at)) + ' — 왼쪽 안건 칸에서 빠졌습니다">✔ ' + (m.agenda_no ? '안건 ' + m.agenda_no + '번 완료' : '끝난 안건') + (m.discarded_at ? ' · ' + esc(kstTime(m.discarded_at)) : '') + '</span>'
             : '') +
           (m.agenda && m.decision === 'held'
-            ? '<span class="badge ' + (m.hold_notified_at ? 'agenda-alarm' : 'agenda-hold') + '" title="지존 보류 · ' + esc(kstFull(m.held_at || m.created_at)) + (m.deadline_at ? ' — ' + esc(kstFull(m.deadline_at)) + '에 삭제 예정' : '') + '">' +
+            ? '<span class="badge ' + (m.hold_notified_at ? 'agenda-alarm' : 'agenda-hold') + '" title="보스 보류 · ' + esc(kstFull(m.held_at || m.created_at)) + (m.deadline_at ? ' — ' + esc(kstFull(m.deadline_at)) + '에 삭제 예정' : '') + '">' +
                 (m.hold_notified_at ? '⚠ 보류 알람' : '⏸ 보류') + (m.held_at ? ' · ' + esc(kstTime(m.held_at)) : '') + '</span>'
             : '') +
           (m.agenda && m.decision === 'held'
@@ -2355,7 +2376,7 @@
       (m.deleted || state.readOnly
         ? ''
         : '<button type="button" class="actbtn' + (m.agenda ? ' agenda-on' : '') + '" data-agenda="' + m.id + '" title="' +
-            (m.agenda ? '안건 표시 해제' : '이 글을 안건으로 올리기 — 지존 승인·미승인 대상') + '">' +
+            (m.agenda ? '안건 표시 해제' : '이 글을 안건으로 올리기 — 보스 승인·미승인 대상') + '">' +
             (m.agenda ? '안건해제' : '🏛 안건') + '</button>' +
           '<button type="button" class="actbtn' + (m.pinned ? ' pin-on' : '') + '" data-pin="' + m.id + '" title="' +
             (m.pinned ? '고정 해제 (보통 보관으로)' : '고정 — 기간과 무관하게 영구 보관') + '">' +
@@ -2371,9 +2392,9 @@
       '</div></div>';
     return out;
   }
-  /* 웹 화면에서 고칠 수 있는 메시지 — 지존 본인이 보낸 글(삭제된 글 제외). AI는 자기 토큰으로 API를 쓴다. */
+  /* 웹 화면에서 고칠 수 있는 메시지 — 보스 본인이 보낸 글(삭제된 글 제외). AI는 자기 토큰으로 API를 쓴다. */
   function canModify(m){
-    return !!(m && !m.deleted && m.sender === '지존');
+    return !!(m && !m.deleted && isHumanName(m.sender));
   }
   function renderAll(opts){
     opts = opts || {};
@@ -2647,7 +2668,7 @@
   function findMsg(id){
     return state.messages.filter(function(x){ return x.id === id; })[0];
   }
-  /* 보관 표시 토글 — 고정(영구 보관) / 잡담(5일). 서버 권한: 고정은 누구나, 해제·잡담은 쓴 사람 또는 지존 */
+  /* 보관 표시 토글 — 고정(영구 보관) / 잡담(5일). 서버 권한: 고정은 누구나, 해제·잡담은 쓴 사람 또는 보스 */
   function toggleFlag(id, kind){
     var m = findMsg(id);
     if (!m) return;
@@ -2768,7 +2789,7 @@
       });
   }
 
-  /* ---------- 안건 · 지존 결정(승인 / 미승인 / 보류) + 왼쪽 요약 ---------- */
+  /* ---------- 안건 · 보스 결정(승인 / 미승인 / 보류) + 왼쪽 요약 ---------- */
   var DECISION_LABEL = {approved:'승인', rejected:'미승인', held:'보류', deleted:'삭제'};
   function decisionLabel(d){ return DECISION_LABEL[d] || '미승인'; }
   function agendaRoomName(slug){
@@ -2828,7 +2849,7 @@
     m.pinned = !!message.pinned;
     renderAll({keepScroll: true});
   }
-  /* 승인 · 미승인 · 보류 — 서버가 지존인지 확인한다(아니면 403) */
+  /* 승인 · 미승인 · 보류 — 서버가 보스인지 확인한다(아니면 403) */
   function setDecision(room, id, decision){
     room = room || state.room;
     var msg = (room === state.room) ? findMsg(id) : null;
@@ -2850,7 +2871,7 @@
         setStatus(false, '결정하지 못했습니다 · ' + (err && err.message ? err.message : '다시 시도'));
       });
   }
-  /* 안건 표시 토글 — 그 글을 쓴 사람 또는 지존만(서버 확인) */
+  /* 안건 표시 토글 — 그 글을 쓴 사람 또는 보스만(서버 확인) */
   function toggleAgenda(id){
     var m = findMsg(id);
     if (!m) return;
@@ -2859,7 +2880,7 @@
       .then(function(d){
         if (d && d.message) applyDecision(d.message);
         loadAgendas();
-        setStatus(true, (next ? '안건으로 올렸습니다 (지존이 승인·미승인·보류를 정합니다)' : '안건 표시를 해제했습니다') + ' · ' + kstTime(new Date().toISOString()));
+        setStatus(true, (next ? '안건으로 올렸습니다 (보스가 승인·미승인·보류를 정합니다)' : '안건 표시를 해제했습니다') + ' · ' + kstTime(new Date().toISOString()));
       })
       .catch(function(err){
         setStatus(false, '안건 표시를 바꾸지 못했습니다 · ' + (err && err.message ? err.message : '다시 시도'));
@@ -3299,7 +3320,7 @@
     elAgendaBtn.setAttribute('aria-pressed', state.agendaDraft ? 'true' : 'false');
     elAgendaBtn.title = state.agendaDraft
       ? '안건으로 올립니다 — 누르면 해제'
-      : '안건으로 올리기 — 지존 승인·미승인 대상';
+      : '안건으로 올리기 — 보스 승인·미승인 대상';
   }
   if (elAgendaBtn){
     elAgendaBtn.addEventListener('click', function(){
@@ -3309,7 +3330,7 @@
   }
 
   /* ---------- boot ---------- */
-  /* 내 권한 확인 — 공용 키(읽기 전용)인지, 지존(승인·미승인 버튼)인지 */
+  /* 내 권한 확인 — 공용 키(읽기 전용)인지, 보스(승인·미승인 버튼)인지 */
   function loadMe(){
     return fetch('/api/me', {headers:{'X-Room-Key': state.key}, cache:'no-store'})
       .then(function(r){ return r.json(); })

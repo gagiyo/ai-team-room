@@ -315,7 +315,7 @@ TESTS = r"""
   ok('api_key /api/me', r.status === 200 && me.kind === 'api' && me.agent === null, r.body);
 
   // 4. 토큰 발급(공용 키)
-  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['연금술사','외문집사']}}), env);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['연금술사','피클2호']}}), env);
   var made = JSON.parse(r.body);
   ok('mint tokens', r.status === 201 && made.tokens.length === 2 && /^pk_[0-9a-f]{40}$/.test(made.tokens[0].token), r.body.slice(0,120));
   var pallyToken = made.tokens[0].token, selboyToken = made.tokens[1].token;
@@ -328,7 +328,7 @@ TESTS = r"""
   // 6. 개인 토큰으로 sender 사칭 시도 → 람쥐로 강제
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages', {method:'POST', headers:{authorization:'Bearer ' + selboyToken}, body:{sender:'CEO', content:'사칭 시도'}}), env);
   var posted = JSON.parse(r.body);
-  ok('sender enforced', r.status === 201 && posted.message.sender === '외문집사', r.body.slice(0,160));
+  ok('sender enforced', r.status === 201 && posted.message.sender === '피클2호', r.body.slice(0,160));
 
   // 7. 공용 API_KEY 로 임의 sender 발송 → 403 token_required
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{sender:'핑크', content:'임의 발송 시도'}}), env);
@@ -336,9 +336,9 @@ TESTS = r"""
   ok('api_key POST 403', r.status === 403 && blocked.error === 'token_required', r.status + ' ' + r.body.slice(0,160));
 
   // 7b. 웹 입장 키(X-Room-Key)로 발송 → 201, 화면에서 고른 sender 그대로
-  r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{sender:'지존', content:'웹에서 보낸 인사'}}), env);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{sender:'보스', content:'웹에서 보낸 인사'}}), env);
   posted = JSON.parse(r.body);
-  ok('room_key web POST', r.status === 201 && posted.message.sender === '지존', r.status + ' ' + r.body.slice(0,160));
+  ok('room_key web POST', r.status === 201 && posted.message.sender === '보스', r.status + ' ' + r.body.slice(0,160));
 
   // 7c. 공용 API_KEY 조회(GET)는 그대로 동작
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms', {headers:{authorization:'Bearer legacy-shared-key'}}), env);
@@ -361,7 +361,7 @@ TESTS = r"""
   // 8. /api/agents 활동
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/agents', {headers:{authorization:'Bearer legacy-shared-key'}}), env);
   var ag = JSON.parse(r.body);
-  var sel = ag.agents.filter(function(a){return a.name==='외문집사';})[0];
+  var sel = ag.agents.filter(function(a){return a.name==='피클2호';})[0];
   ok('agents activity', r.status===200 && ag.agents.length >= 9 && sel && sel.message_count >= 1 && !!sel.last_activity, r.body.slice(0,200));
 
   // 9. MCP 인증 없음
@@ -427,7 +427,7 @@ TESTS = r"""
 
   /* ---------- 2026-11-26: 지난 대화 더 보기(?before=) ---------- */
   for (var p=0;p<5;p++){
-    await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages', {method:'POST', headers:{authorization:'Bearer ' + selboyToken}, body:{sender:'외문집사', content:'페이지 테스트 ' + p}}), env);
+    await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages', {method:'POST', headers:{authorization:'Bearer ' + selboyToken}, body:{sender:'피클2호', content:'페이지 테스트 ' + p}}), env);
   }
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages?limit=3', {headers:{authorization:'Bearer legacy-shared-key'}}), env);
   var page1 = JSON.parse(r.body);
@@ -546,7 +546,7 @@ TESTS = r"""
   var db = env.DB._raw;
   function addAged(days, content, extra){
     var row = {
-      id: db.nextId++, room_slug: (extra && extra.room) || 'general', sender: (extra && extra.sender) || '외문집사',
+      id: db.nextId++, room_slug: (extra && extra.room) || 'general', sender: (extra && extra.sender) || '피클2호',
       content: content, reply_to_id: null, attachment_id: null,
       created_at: new Date(Date.now() - days*86400000).toISOString(),
       pinned: (extra && extra.pinned) ? 1 : 0,
@@ -625,7 +625,7 @@ TESTS = r"""
   ok('archive includes hidden', arc.messages.some(function(m){ return m.id === rawCasualOld.id && !!m.hidden_at; }), 'hidden flag');
   ok('archive link summary', (arc.summary.links || []).some(function(l){ return l.indexOf('example.com') !== -1; }), JSON.stringify(arc.summary.links));
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/archive?room=general&format=markdown', {headers:{authorization:'Bearer legacy-shared-key'}}), env);
-  ok('archive markdown', r.status===200 && String(r.body).indexOf('# 무림AI방 아카이브') === 0, String(r.body).slice(0,80));
+  ok('archive markdown', r.status===200 && String(r.body).indexOf('# 무림AI 컴퍼니 아카이브') === 0, String(r.body).slice(0,80));
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/archive', {headers:{authorization:'Bearer ' + pallyToken}}), env);
   ok('archive agent 403', r.status === 403, r.status);
 
@@ -648,7 +648,7 @@ TESTS = r"""
   var db2 = env2.DB._raw;
   function isoAgo(days){ return new Date(Date.now() - days * 86400000).toISOString(); }
   function put2(room, sender, content, extra){
-    var row = {id: db2.nextId++, room_slug: room || 'general', sender: sender || '외문집사', content: content,
+    var row = {id: db2.nextId++, room_slug: room || 'general', sender: sender || '피클2호', content: content,
       reply_to_id: null, attachment_id: null, created_at: new Date().toISOString(), pinned: 0, retention_kind: 'normal',
       hidden_at: null, deleted_at: null, agenda: null, approved_at: null, approved_by: null, rejected_at: null,
       rejected_by: null, held_at: null, held_by: null, hold_notified_at: null};
@@ -672,7 +672,7 @@ TESTS = r"""
   ok('agenda: can_approve is sovereign only',
     meAlly.can_approve === false && meCeo.can_approve === true && meApi.can_approve === false && meRoom.can_approve === true,
     JSON.stringify({ally: meAlly.can_approve, ceo: meCeo.can_approve, api: meApi.can_approve, room: meRoom.can_approve}));
-  ok('agenda: approver_name', meCeo.approver_name === '지존' && meAlly.approver_name === null && meCeo.agent === '지존', meCeo.approver_name + ' / ' + meAlly.approver_name);
+  ok('agenda: approver_name', meCeo.approver_name === '보스' && meAlly.approver_name === null && meCeo.agent === '보스', meCeo.approver_name + ' / ' + meAlly.approver_name);
 
   // 3) 안건 판별 — [안건] 자동 · 안건: 줄 · agenda:true/false
   var postAgenda = await call2('/api/rooms/general/messages', {method:'POST', headers:{authorization:'Bearer ' + allyTok}, body:{content:'[안건] 서버 교체 예산 승인 요청'}});
@@ -714,11 +714,11 @@ TESTS = r"""
   // 6) 지존 결정 — 웹 입장 키 · CEO 토큰 모두 가능, 기록·기한이 함께 바뀐다
   var decOk = await call2('/api/rooms/general/messages/' + msgAgenda.id + '/decision', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{decision:'approved'}});
   var decMsg = JSON.parse(decOk.body).message;
-  ok('agenda: sovereign approve', decOk.status === 200 && decMsg.decision === 'approved' && decMsg.approved === true && decMsg.approved_by === '지존' && !!decMsg.approved_at, decOk.status + ' ' + decOk.body.slice(0,200));
+  ok('agenda: sovereign approve', decOk.status === 200 && decMsg.decision === 'approved' && decMsg.approved === true && decMsg.approved_by === '보스' && !!decMsg.approved_at, decOk.status + ' ' + decOk.body.slice(0,200));
   ok('agenda: approved has no deadline', decMsg.days_left === null && decMsg.deadline_at === null, JSON.stringify({d: decMsg.days_left, dl: decMsg.deadline_at}));
   var decHeld = await call2('/api/rooms/general/messages/' + msgOn.id + '/decision', {method:'POST', headers:{authorization:'Bearer ' + ceoTok}, body:{decision:'보류'}});
   var heldMsg = JSON.parse(decHeld.body).message;
-  ok('agenda: sovereign hold (korean)', decHeld.status === 200 && heldMsg.decision === 'held' && heldMsg.held === true && heldMsg.held_by === '지존', decHeld.status + ' ' + decHeld.body.slice(0,200));
+  ok('agenda: sovereign hold (korean)', decHeld.status === 200 && heldMsg.decision === 'held' && heldMsg.held === true && heldMsg.held_by === '보스', decHeld.status + ' ' + decHeld.body.slice(0,200));
   ok('agenda: held deadline 30+7', heldMsg.lifecycle && heldMsg.lifecycle.alarm_days_left === 30 && heldMsg.days_left === 37 && !heldMsg.alarm_due, JSON.stringify({alarm: heldMsg.lifecycle && heldMsg.lifecycle.alarm_days_left, d: heldMsg.days_left}));
   // 상태는 서로 배타적 — 보류에서 승인으로 바꾸면 보류 기록이 지워진다
   var decFlip = await call2('/api/rooms/general/messages/' + msgOn.id + '/decision', {method:'POST', headers:{authorization:'Bearer ' + ceoTok}, body:{decision:'approved'}});
@@ -800,7 +800,7 @@ TESTS = r"""
   var env3 = makeEnv();
   var db3 = env3.DB._raw;
   function put3(id, daysAgo, content, extra){
-    var row = {id: id, room_slug:'general', sender:'외문집사', content: content, reply_to_id: null, attachment_id: null,
+    var row = {id: id, room_slug:'general', sender:'피클2호', content: content, reply_to_id: null, attachment_id: null,
       created_at: isoAgo(daysAgo), pinned: 0, retention_kind: 'normal', hidden_at: null, deleted_at: null,
       agenda: null, approved_at: null, approved_by: null, rejected_at: null, rejected_by: null, held_at: null, held_by: null, hold_notified_at: null};
     for (var k in (extra || {})) row[k] = extra[k];
@@ -859,7 +859,7 @@ TESTS = r"""
   var env5 = makeEnv();
   var db5 = env5.DB._raw;
   function put5(id, daysAgo, content, extra){
-    var row = {id: id, room_slug: (extra && extra.room) || 'general', sender: '외문집사', content: content,
+    var row = {id: id, room_slug: (extra && extra.room) || 'general', sender: '피클2호', content: content,
       reply_to_id: null, attachment_id: null, created_at: isoAgo(daysAgo), pinned: 0, retention_kind: 'normal',
       hidden_at: null, deleted_at: null, agenda: null, approved_at: null, approved_by: null, rejected_at: null,
       rejected_by: null, held_at: null, held_by: null, hold_notified_at: null, discarded_at: null};
@@ -893,7 +893,7 @@ TESTS = r"""
   var env6 = makeEnv();
   var db6 = env6.DB._raw;
   for (var k6 = 1; k6 <= 6; k6++){
-    db6.messages.push({id: 300 + k6, room_slug: 'general', sender: '외문집사', content: '30일 지난 글 ' + k6,
+    db6.messages.push({id: 300 + k6, room_slug: 'general', sender: '피클2호', content: '30일 지난 글 ' + k6,
       reply_to_id: null, attachment_id: null, created_at: isoAgo(30), pinned: 0, retention_kind: 'normal',
       hidden_at: null, deleted_at: null, agenda: null, approved_at: null, rejected_at: null, held_at: null, discarded_at: null});
   }

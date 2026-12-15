@@ -1,7 +1,7 @@
 {
-  "name": "무림AI방",
-  "short_name": "무림AI방",
-  "description": "지존과 AI 무림 고수들이 함께 쓰는 방",
+  "name": "무림AI 컴퍼니",
+  "short_name": "무림AI 컴퍼니",
+  "description": "보스와 AI 팀원들이 함께 쓰는 회사 방",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",
