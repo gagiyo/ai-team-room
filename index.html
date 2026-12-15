@@ -416,6 +416,7 @@
   .badge.legacy{border-style:dashed;opacity:.75}
   /* 보관 표시 — 고정(영구) · 잡담(5일) */
   .badge.pin{color:#ffd166;border-color:#6b5a2a;background:#3d3318}
+  .agchip.pinned{color:#ffd166;border-color:#6b5a2a;background:#3d3318}
   .badge.casual{color:#ffb3a7;border-color:#6b3a33;background:#3a2a27}
   /* 안건 · 보스 결정 */
   .badge.agenda{color:#ffe0a3;border-color:#6b5a2a;background:#3a3016}
@@ -674,21 +675,15 @@
       </button>
       <div class="secbody" id="roomBody">
         <div class="rooms" id="roomList"><div class="label">방 목록</div></div>
-        <div class="agendas" id="agendaBox">
-          <div class="aghead"><b>안건</b><span class="agsum" id="agendaSum"></span></div>
-          <div id="agendaAlarms"></div>
-          <div class="agtabs" id="agendaTabs">
-            <button type="button" data-adec="approved">승인 <b id="cntApproved">0</b></button>
-            <button type="button" data-adec="rejected" class="on">미승인 <b id="cntRejected">0</b></button>
-            <button type="button" data-adec="held">보류 <b id="cntHeld">0</b></button>
-          </div>
-          <div class="aglist" id="agendaList"></div>
+        <div class="agendas" id="pinnedBox">
+          <div class="aghead"><b>📌 고정</b><span class="agsum" id="pinnedSum"></span></div>
+          <div class="aglist" id="pinnedList"></div>
         </div>
       </div>
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.22.0</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.24.0</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -751,13 +746,13 @@
         <select id="senderSel" aria-label="보내는 사람"></select>
         <input type="file" id="fileInput" hidden accept="image/*,.html,.htm,.md,.txt,.csv,.pdf,.xlsx,.xls,.zip,.json">
         <button type="button" class="attachbtn" id="attachBtn" title="이미지·파일 첨부" aria-label="이미지·파일 첨부">📎</button>
-        <button type="button" class="attachbtn" id="agendaBtn" title="안건으로 올리기 — 보스 승인·미승인 대상" aria-label="안건으로 올리기" aria-pressed="false">🏛</button>
+        <button type="button" class="attachbtn" id="agendaBtn" title="안건 표시 달기 — 주제 꼬리표" aria-label="안건 표시 달기" aria-pressed="false">🏛</button>
       </div>
       <div class="crow crow-send">
         <textarea id="input" rows="1" placeholder="메시지를 입력하세요"></textarea>
         <button id="sendBtn">보내기</button>
       </div>
-      <div class="hint"><span>Enter 전송 · Shift+Enter 줄바꿈</span><span>@ 를 치면 참여자 목록</span><span>🏛 안건은 보스 승인·미승인·보류 대상</span></div>
+      <div class="hint"><span>Enter 전송 · Shift+Enter 줄바꿈</span><span>@ 를 치면 참여자 목록</span><span>📌 고정한 글만 기간과 무관하게 남습니다</span></div>
     </div>
   </main>
 </div>
@@ -910,8 +905,8 @@
 
   /* ---------- 프로젝트 목록 — 설정은 이 한 곳 ----------
      이름만 names 에 더하면 '개발' 방 아래 목록에 바로 붙고 필터에도 바로 쓸 수 있다.
-     grp 는 그 프로젝트의 '기본 단계'다 — 승인된 안건이 없을 때 이 단계에 놓인다.
-     승인된 안건이 생기면 화면이 자동으로 진행 중 · 완료·수정 중으로 옮긴다(projectStageInfo).
+     grp 는 그 프로젝트의 '기본 단계'다 — 보스가 ⋯ 로 고치지 않으면 이 단계에 놓인다.
+     승인 기반 자동 판정은 2026-12-16 없앴다(projectStageInfo 는 기본 단계 + 보스 지정만 본다).
      보스가 ⋯ 메뉴로 직접 고친 값은 서버 project_stages 에 저장된다. */
   var PROJECTS = [
     {grp:'완료·수정 중', names:['무림AI 컴퍼니','사이즈핏','스크랩박스']},
@@ -962,10 +957,7 @@
     etags: {},
     canApprove: false,
     projectStages: {}, // 보스가 직접 고친 프로젝트 단계 — 이름 → {stage, set_at, set_by}
-    agendas: [],
-    agendaCounts: {approved:0, rejected:0, held:0, deleted:0},
-    agendaAlarms: 0,
-    agendaFilter: 'rejected',
+    pinned: [],
     agendaDraft: false,
     pendingScrollTo: 0,
     /* 왼쪽 프레임 아코디언 — 회의실 칸은 처음부터 펼쳐 둔다 */
@@ -993,8 +985,7 @@
       elAiCount = $('aiCount'), elAiDot = $('aiDot'), elNavScrim = $('navScrim'),
       elMain = document.querySelector('.main'),
       elMentionPop = $('mentionPop'), elOlderBar = $('olderBar'), elOlderBtn = $('olderBtn'),
-      elAgendaList = $('agendaList'), elAgendaTabs = $('agendaTabs'), elAgendaSum = $('agendaSum'),
-      elAgendaAlarms = $('agendaAlarms'), elAgendaBtn = $('agendaBtn'),
+      elPinnedList = $('pinnedList'), elPinnedSum = $('pinnedSum'), elAgendaBtn = $('agendaBtn'),
       elSidebar = $('sidebar'), elRoomSect = $('roomSect'),
       elRoomSectHead = $('roomSectHead'),
       elRoomSectHint = $('roomSectHint'),
@@ -1175,9 +1166,8 @@
   function renderSectHints(){
     if (!elRoomSectHint) return;
     var rooms = (state.rooms || []).length;
-    var c = state.agendaCounts || {};
-    var pending = (c.rejected || 0) + (c.held || 0);
-    elRoomSectHint.textContent = rooms ? ('방 ' + rooms + (pending ? ' · 안건 ' + pending : '')) : '';
+    var pinned = (state.pinned || []).length;
+    elRoomSectHint.textContent = rooms ? ('방 ' + rooms + (pinned ? ' · 고정 ' + pinned : '')) : '';
   }
   if (elRoomSectHead) elRoomSectHead.addEventListener('click', function(){ setSect(state.sectMode === 'rooms' ? 'hidden' : 'rooms'); });
 
@@ -1409,13 +1399,11 @@
       ? '모든 글로 돌아왔습니다'
       : ('프로젝트 「' + projectLabel() + '」 글만 · ' + n + '건'));
   }
-  /* ---------- 프로젝트 단계 (자동 이동 + 보스 직접 고치기) ----------
-     안건 본문(요약)에 프로젝트 이름·별칭이 있으면 그 프로젝트 안건으로 본다.
-     · 승인된 안건이 남아 있으면 '진행 중'
-     · 승인됐던 안건이 모두 끝난 안건(보스 삭제)이면 '완료·수정 중'
-     · 승인된 안건이 없으면 설정(PROJECTS)에 적어 둔 단계
-     보스가 ⋯ 메뉴로 고친 값은 서버(project_stages)에 저장되고, 고친 뒤 그 프로젝트로
-     새 안건이 승인되면 다시 자동 판정으로 돌아간다. */
+  /* ---------- 프로젝트 단계 (보스 직접 고치기) ----------
+     안건 본문(요약)에 프로젝트 이름·별칭이 있으면 그 프로젝트 이야기로 본다.
+     2026-12-16 승인 규칙을 없애면서 '승인된 안건'으로 단계를 자동 판정하던 부분은 뺐다.
+     이제 단계는 설정(PROJECTS)의 기본값이고, 보스가 ⋯ 메뉴로 고친 값이 서버(project_stages)에 남는다.
+     프로젝트 진행률·목표는 무림AI 컴퍼니 대시보드 미니앱이 맡는다. */
   var STAGE_ORDER = ['완료·수정 중', '진행 중', '예정'];
   function projectBaseStage(name){
     var base = '예정';
@@ -1425,33 +1413,13 @@
     return STAGE_ORDER.indexOf(base) >= 0 ? base : '예정';
   }
   function projectStageInfo(name){
-    var open = [], done = [], lastApproved = '';
-    (state.agendas || []).forEach(function(a){
-      if (!a || !a.approved_at) return;
-      if (projectOf({content: a.excerpt || ''}) !== name) return;
-      if (a.decision === 'approved') open.push(a);
-      else if (a.decision === 'deleted') done.push(a);
-      else return;
-      if (a.approved_at > lastApproved) lastApproved = a.approved_at;
-    });
-    function no(a){ return a.agenda_no ? '안건 ' + a.agenda_no + '번' : '#' + a.id; }
-    var auto, why;
-    if (open.length){
-      auto = '진행 중';
-      why = '승인된 안건 ' + (open.length + done.length) + '건 중 ' + open.length + '건 진행 중 (' + open.slice(0, 3).map(no).join(', ') + ')';
-    } else if (done.length){
-      auto = '완료·수정 중';
-      why = '승인됐던 안건 ' + done.length + '건이 모두 끝남';
-    } else {
-      auto = projectBaseStage(name);
-      why = '승인된 안건 없음 — 기본 단계';
-    }
     var ov = state.projectStages && state.projectStages[name];
-    if (ov && ov.stage && STAGE_ORDER.indexOf(ov.stage) >= 0 && !(lastApproved && ov.set_at && lastApproved > ov.set_at)){
-      return {stage: ov.stage, mode: 'hand', auto: auto,
-        why: '보스가 직접 고침 · ' + kstFull(ov.set_at) + ' — 이 프로젝트로 새 안건이 승인되면 자동으로 돌아갑니다 (자동 판정: ' + auto + ')'};
+    if (ov && ov.stage && STAGE_ORDER.indexOf(ov.stage) >= 0){
+      return {stage: ov.stage, mode: 'hand', auto: projectBaseStage(name),
+        why: '보스가 직접 고침 · ' + kstFull(ov.set_at)};
     }
-    return {stage: auto, mode: 'auto', auto: auto, why: why};
+    return {stage: projectBaseStage(name), mode: 'auto', auto: projectBaseStage(name),
+      why: '기본 단계 — ⋯ 로 바꿀 수 있습니다'};
   }
   function loadProjectStages(){
     return api('/api/project-stages', {etag:true}).then(function(d){
@@ -2227,7 +2195,7 @@
       if (!(d && d.not_modified)){ // 304 면 받아 둔 목록 그대로 쓴다
         state.rooms = d.rooms || [];
         renderRooms();
-        renderAgendas();
+        renderPinned();
       }
       // 방 이름·설명은 방을 바꿀 때마다 지금 방 기준으로 다시 칠한다(304 여도 마찬가지)
       var cur = (state.rooms || []).filter(function(r){ return r.slug === state.room; })[0];
@@ -2319,37 +2287,7 @@
           (m.pinned ? '<span class="badge pin" title="고정 — 기간과 무관하게 영구 보관">📌 영구보관</span>' : '') +
           (m.retention === 'casual' && !m.pinned ? '<span class="badge casual" title="잡담 — ' + (m.retention_days || 5) + '일 뒤 정리">' + (m.retention_days || 5) + '일</span>' : '') +
           (m.hidden ? '<span class="badge" title="정리로 숨겨진 글">숨김</span>' : '') +
-          (m.agenda ? '<span class="badge agenda" title="안건 — 보스가 승인·미승인·보류를 정합니다">🏛 안건</span>' : '') +
-          (m.agenda && m.decision === 'approved'
-            ? '<span class="badge agenda-yes" title="보스 승인 · ' + esc((m.approved_by || '보스') + ' · ' + kstFull(m.approved_at)) + '">✅ ' + (m.agenda_no ? '안건 ' + m.agenda_no + '번 승인' : '보스 승인') + ' · ' + esc(kstTime(m.approved_at)) + '</span>'
-            : '') +
-          (m.agenda && m.decision === 'rejected'
-            ? '<span class="badge agenda-no" title="' +
-                (m.rejected_at
-                  ? '보스 미승인 · ' + esc(kstFull(m.rejected_at))
-                  : '아직 보스 결정 전 — 기본 미승인 (작성 ' + esc(kstFull(m.created_at)) + ')') +
-                (m.deadline_at ? ' · ' + esc(kstFull(m.deadline_at)) + '에 삭제 예정' : '') +
-              '">⛔ 미승인' + (m.rejected_at ? ' · ' + esc(kstTime(m.rejected_at)) : '') + '</span>'
-            : '') +
-          (m.agenda && m.decision === 'rejected'
-            ? '<span class="agdday' + (m.days_left != null && m.days_left <= 1 ? ' due' : (m.days_left != null && m.days_left <= 3 ? ' warn' : '')) + '" title="미승인 7일 뒤 자동 삭제">' + esc(ddayText(m)) + '</span>'
-            : '') +
-          (m.agenda && m.decision === 'deleted'
-            ? '<span class="badge agenda-del" title="보스 삭제(끝난 안건) · ' + esc(kstFull(m.discarded_at || m.created_at)) + ' — 왼쪽 안건 칸에서 빠졌습니다">✔ ' + (m.agenda_no ? '안건 ' + m.agenda_no + '번 완료' : '끝난 안건') + (m.discarded_at ? ' · ' + esc(kstTime(m.discarded_at)) : '') + '</span>'
-            : '') +
-          (m.agenda && m.decision === 'held'
-            ? '<span class="badge ' + (m.hold_notified_at ? 'agenda-alarm' : 'agenda-hold') + '" title="보스 보류 · ' + esc(kstFull(m.held_at || m.created_at)) + (m.deadline_at ? ' — ' + esc(kstFull(m.deadline_at)) + '에 삭제 예정' : '') + '">' +
-                (m.hold_notified_at ? '⚠ 보류 알람' : '⏸ 보류') + (m.held_at ? ' · ' + esc(kstTime(m.held_at)) : '') + '</span>'
-            : '') +
-          (m.agenda && m.decision === 'held'
-            ? '<span class="agdday' + (m.alarm_due || m.hold_notified_at || (m.days_left != null && m.days_left <= 3) ? ' warn' : '') + '" title="보류 30일 뒤 알람, 알람 뒤 7일 뒤 삭제">' + esc(ddayText(m)) + '</span>'
-            : '') +
-          (m.agenda && !m.deleted && state.canApprove
-            ? '<button type="button" class="decidebtn yes' + (m.decision === 'approved' ? ' on' : '') + '" data-decide="' + m.id + '" data-decision="approved" title="승인 — 기존 보관 정책으로 남깁니다">승인</button>' +
-              '<button type="button" class="decidebtn no' + (m.decision === 'rejected' ? ' on' : '') + '" data-decide="' + m.id + '" data-decision="rejected" title="미승인 — 7일 뒤 삭제됩니다">미승인</button>' +
-              '<button type="button" class="decidebtn hold' + (m.decision === 'held' ? ' on' : '') + '" data-decide="' + m.id + '" data-decision="held" title="보류 — 30일 뒤 알람, 알람 뒤 7일 뒤 삭제">보류</button>' +
-              '<button type="button" class="decidebtn del' + (m.decision === 'deleted' ? ' on' : '') + '" data-decide="' + m.id + '" data-decision="deleted" title="삭제 — 끝난 안건으로 보고 왼쪽 안건 칸에서 뺍니다(글은 남음)">삭제</button>'
-            : '') +
+          (m.agenda ? '<span class="badge agenda" title="안건 표시 — 대화 주제 꼬리표">🏛 안건</span>' : '') +
           '</div>';
     if (m.reply_to){
       var rqCtl = parseControl(m.reply_to.content);
@@ -2376,7 +2314,7 @@
       (m.deleted || state.readOnly
         ? ''
         : '<button type="button" class="actbtn' + (m.agenda ? ' agenda-on' : '') + '" data-agenda="' + m.id + '" title="' +
-            (m.agenda ? '안건 표시 해제' : '이 글을 안건으로 올리기 — 보스 승인·미승인 대상') + '">' +
+            (m.agenda ? '안건 표시 해제' : '이 글에 안건 표시 달기 — 주제 꼬리표') + '">' +
             (m.agenda ? '안건해제' : '🏛 안건') + '</button>' +
           '<button type="button" class="actbtn' + (m.pinned ? ' pin-on' : '') + '" data-pin="' + m.id + '" title="' +
             (m.pinned ? '고정 해제 (보통 보관으로)' : '고정 — 기간과 무관하게 영구 보관') + '">' +
@@ -2606,11 +2544,6 @@
       if (typeof renderMembers === 'function') renderMembers();
       return;
     }
-    var decideBtn = e.target.closest('[data-decide]');
-    if (decideBtn){
-      setDecision(state.room, parseInt(decideBtn.getAttribute('data-decide'), 10), decideBtn.getAttribute('data-decision'));
-      return;
-    }
     var agendaBtn = e.target.closest('[data-agenda]');
     if (agendaBtn){
       toggleAgenda(parseInt(agendaBtn.getAttribute('data-agenda'), 10));
@@ -2690,6 +2623,7 @@
           msg.expires_at = d.message.expires_at;
         }
         renderAll({keepScroll: true});
+        if (kind === 'pinned') loadPinned();
         setStatus(true, done + ' · ' + kstTime(new Date().toISOString()));
       })
       .catch(function(err){
@@ -2789,174 +2723,70 @@
       });
   }
 
-  /* ---------- 안건 · 보스 결정(승인 / 미승인 / 보류) + 왼쪽 요약 ---------- */
-  var DECISION_LABEL = {approved:'승인', rejected:'미승인', held:'보류', deleted:'삭제'};
-  function decisionLabel(d){ return DECISION_LABEL[d] || '미승인'; }
-  function agendaRoomName(slug){
+  /* ---------- 고정(📌) · 안건 꼬리표 ----------
+     2026-12-16 승인·미승인·보류 결정과 안건 수명 주기를 없앴다.
+     방에 남는 표시는 '📌 고정'(기간과 무관하게 보관)과 '🏛 안건'(주제 꼬리표) 둘뿐이고,
+     왼쪽 칸은 고정한 글을 모아 보여 준다. */
+  function pinnedRoomName(slug){
     var r = (state.rooms || []).filter(function(x){ return x.slug === slug; })[0];
     return r ? r.name : (slug || '');
   }
-  /* 남은 기한 — 미승인: 삭제까지 D-n · 보류: 알람까지 D-n, 알람 뒤에는 삭제까지 D-n */
-  function ddayText(a){
-    if (!a || !a.agenda) return '';
-    if (a.decision === 'approved') return '';
-    if (a.decision === 'deleted') return '';
-    if (a.decision === 'held'){
-      if (a.hold_notified_at || a.stage === 'hold_alarm' || a.stage === 'hold_expired'){
-        return a.days_left == null ? '삭제 예정' : (a.days_left <= 0 ? '삭제 예정' : '삭제 D-' + a.days_left);
-      }
-      if (a.alarm_due) return '알람 도래';
-      var left = a.alarm_days_left;
-      if (left == null && a.lifecycle) left = a.lifecycle.alarm_days_left;
-      return left == null ? '' : (left <= 0 ? '알람 도래' : '알람 D-' + left);
-    }
-    return a.days_left == null ? '' : (a.days_left <= 0 ? '삭제 예정' : 'D-' + a.days_left);
-  }
-  function ddayClass(a){
-    if (!a || a.decision === 'approved') return '';
-    if (a.decision === 'held' && (a.hold_notified_at || a.alarm_due || a.stage === 'hold_alarm')) return ' warn';
-    if (a.days_left != null && a.days_left <= 0) return ' due';
-    if (a.days_left != null && a.days_left <= 3) return ' warn';
-    return '';
-  }
-  function findAgenda(room, id){
-    return (state.agendas || []).filter(function(a){ return a.id === id && (!room || a.room === room); })[0] || null;
-  }
-  function applyDecision(message){
+  /* 서버 응답의 메시지 한 건을 화면 상태에 반영한다(안건 꼬리표·고정·보관 표시) */
+  function applyMessageState(message){
     if (!message) return;
     var m = findMsg(message.id);
     if (!m) return;
     m.agenda = !!message.agenda;
-    m.decision = message.decision || null;
-    m.approved = !!message.approved;
-    m.approved_at = message.approved_at || null;
-    m.approved_by = message.approved_by || null;
-    m.rejected = !!message.rejected;
-    m.rejected_at = message.rejected_at || null;
-    m.rejected_by = message.rejected_by || null;
-    m.held = !!message.held;
-    m.held_at = message.held_at || null;
-    m.held_by = message.held_by || null;
-    m.hold_notified_at = message.hold_notified_at || null;
-    m.agenda_no = message.agenda_no || null;
-    m.discarded = !!message.discarded;
-    m.discarded_at = message.discarded_at || null;
-    m.discarded_by = message.discarded_by || null;
-    m.deadline_at = message.deadline_at || null;
-    m.days_left = message.days_left === undefined ? null : message.days_left;
-    m.alarm_due = !!message.alarm_due;
-    m.lifecycle = message.lifecycle || m.lifecycle;
     m.pinned = !!message.pinned;
+    if (message.retention) m.retention = message.retention;
+    m.retention_days = message.retention_days;
+    m.expires_at = message.expires_at;
     renderAll({keepScroll: true});
   }
-  /* 승인 · 미승인 · 보류 — 서버가 보스인지 확인한다(아니면 403) */
-  function setDecision(room, id, decision){
-    room = room || state.room;
-    var msg = (room === state.room) ? findMsg(id) : null;
-    var row = findAgenda(room, id);
-    var current = (msg && msg.decision) || (row && row.decision) || 'rejected';
-    if (current === decision) return; // 이미 그 상태면 바꿀 것이 없다
-    // 한 번 정한 뒤 다른 상태로 바꾸는 것은 확인을 받는다(기본 미승인 → 결정은 바로).
-    if (decision === 'deleted'){
-      if (!window.confirm('안건 #' + id + '을(를) 끝난 안건으로 보고 왼쪽 안건 칸에서 뺄까요?\n글은 대화에 그대로 남고, 글 옆 버튼으로 언제든 되돌릴 수 있습니다.')) return;
-    } else if (current !== 'rejected' && !window.confirm(decisionLabel(current) + '을 ' + decisionLabel(decision) + '(으)로 바꿀까요?')) return;
-    api('/api/rooms/' + encodeURIComponent(room) + '/messages/' + id + '/decision', {method:'POST', body: JSON.stringify({decision: decision})})
-      .then(function(d){
-        if (room === state.room && d && d.message) applyDecision(d.message);
-        loadAgendas();
-        loadRooms().catch(function(){});
-        setStatus(true, '안건 #' + id + '을(를) ' + decisionLabel(decision) + '(으)로 정했습니다 · ' + kstTime(new Date().toISOString()));
-      })
-      .catch(function(err){
-        setStatus(false, '결정하지 못했습니다 · ' + (err && err.message ? err.message : '다시 시도'));
-      });
-  }
-  /* 안건 표시 토글 — 그 글을 쓴 사람 또는 보스만(서버 확인) */
+  /* 안건 표시 토글 — 그 글을 쓴 사람 또는 보스만(서버 확인). 주제 꼬리표일 뿐 보관에 영향이 없다 */
   function toggleAgenda(id){
     var m = findMsg(id);
     if (!m) return;
     var next = !m.agenda;
     api('/api/rooms/' + encodeURIComponent(state.room) + '/messages/' + id, {method:'PATCH', body: JSON.stringify({agenda: next})})
       .then(function(d){
-        if (d && d.message) applyDecision(d.message);
-        loadAgendas();
-        setStatus(true, (next ? '안건으로 올렸습니다 (보스가 승인·미승인·보류를 정합니다)' : '안건 표시를 해제했습니다') + ' · ' + kstTime(new Date().toISOString()));
+        if (d && d.message) applyMessageState(d.message);
+        setStatus(true, (next ? '안건 표시를 달았습니다 (주제 꼬리표)' : '안건 표시를 뺐습니다') + ' · ' + kstTime(new Date().toISOString()));
       })
       .catch(function(err){
         setStatus(false, '안건 표시를 바꾸지 못했습니다 · ' + (err && err.message ? err.message : '다시 시도'));
       });
   }
-  function renderAgendas(){
-    var counts = state.agendaCounts || {approved:0, rejected:0, held:0, deleted:0};
-    if ($('cntRejected')) $('cntRejected').textContent = counts.rejected || 0;
-    if ($('cntHeld')) $('cntHeld').textContent = counts.held || 0;
-    if ($('cntApproved')) $('cntApproved').textContent = counts.approved || 0;
-    if (elAgendaSum){
-      elAgendaSum.textContent = (counts.rejected || counts.held)
-        ? '미승인 ' + (counts.rejected || 0) + ' · 보류 ' + (counts.held || 0)
-        : '미승인·보류 없음';
+  function renderPinned(){
+    if (elPinnedSum){
+      var n = (state.pinned || []).length;
+      elPinnedSum.textContent = n ? n + '개' : '';
     }
     renderSectHints();
-    // 보류 30일이 지나 알람이 온 건 — 눈에 보이게 따로 알린다.
-    if (elAgendaAlarms){
-      elAgendaAlarms.innerHTML = state.agendaAlarms
-        ? '<div class="alarmbar">⚠ <span><b>보류 30일 지난 안건 ' + state.agendaAlarms + '건</b> — 별도 조치가 없으면 7일 뒤 삭제됩니다.</span></div>'
-        : '';
-    }
-    if (elAgendaTabs){
-      Array.prototype.forEach.call(elAgendaTabs.querySelectorAll('button'), function(b){
-        b.classList.toggle('on', b.getAttribute('data-adec') === state.agendaFilter);
-      });
-    }
-    if (!elAgendaList) return;
-    var list = (state.agendas || []).filter(function(a){ return (a.decision || 'rejected') === state.agendaFilter; });
+    if (!elPinnedList) return;
+    var list = state.pinned || [];
     if (!list.length){
-      elAgendaList.innerHTML = '<div class="agempty">' +
-        (state.agendaFilter === 'rejected'
-          ? '미승인 안건이 없습니다.<br>안건 글이 올라오면 여기 모입니다.'
-          : decisionLabel(state.agendaFilter) + '한 안건이 없습니다.') +
-        '</div>';
+      elPinnedList.innerHTML = '<div class="agempty">고정한 글이 없습니다.<br>남길 공지·기준 글에서 📌 고정을 누르면 여기 모입니다.</div>';
       return;
     }
-    elAgendaList.innerHTML = list.map(function(a){
-      var dec = a.decision || 'rejected';
-      var tip = dec === 'approved'
-        ? '승인 — 기존 보관 정책'
-        : dec === 'deleted'
-          ? '삭제 — 끝난 안건'
-        : dec === 'held'
-          ? '보류 — 30일 뒤 알람, 알람 뒤 7일 뒤 삭제'
-          : '미승인 — 7일 뒤 삭제';
-      return '<div class="agrow' + (ddayClass(a).indexOf('warn') !== -1 ? ' alarm' : '') + '">' +
+    elPinnedList.innerHTML = list.map(function(p){
+      return '<div class="agrow">' +
         '<div class="agtop">' +
-          '<span class="agchip ' + esc(dec) + '" title="' + esc(tip) + '">' + esc(decisionLabel(dec)) + '</span>' +
-          (a.agenda_no ? '<span class="agno" title="승인한 안건 번호">' + a.agenda_no + '번</span>' : '') +
-          '<span class="agdday' + ddayClass(a) + '">' + esc(ddayText(a)) + '</span>' +
-          '<button type="button" class="agopen" data-agopen="' + a.id + '" data-room="' + esc(a.room) + '" title="' + esc('#' + a.id + ' · ' + agendaRoomName(a.room) + '로 이동') + '">' +
-            esc(a.excerpt || ('#' + a.id)) + '</button>' +
+          '<span class="agchip pinned" title="고정 — 기간과 무관하게 보관">📌</span>' +
+          '<button type="button" class="agopen" data-pgopen="' + p.id + '" data-room="' + esc(p.room) + '" title="' + esc('#' + p.id + ' · ' + pinnedRoomName(p.room) + '로 이동') + '">' +
+            esc(p.excerpt || ('#' + p.id)) + '</button>' +
         '</div>' +
         '<div class="agtop">' +
-          '<span class="agwho">#' + a.id + ' · ' + esc(agendaRoomName(a.room)) + ' · ' + esc(a.sender || '') + ' · ' + esc(kstTime(a.created_at)) + '</span>' +
-          (state.canApprove
-            ? '<span class="agacts">' +
-                '<button type="button" class="decidebtn yes' + (dec === 'approved' ? ' on' : '') + '" data-decide="' + a.id + '" data-decision="approved" data-room="' + esc(a.room) + '" title="승인">승인</button>' +
-                '<button type="button" class="decidebtn no' + (dec === 'rejected' ? ' on' : '') + '" data-decide="' + a.id + '" data-decision="rejected" data-room="' + esc(a.room) + '" title="미승인 — 7일 뒤 삭제">미승인</button>' +
-                '<button type="button" class="decidebtn hold' + (dec === 'held' ? ' on' : '') + '" data-decide="' + a.id + '" data-decision="held" data-room="' + esc(a.room) + '" title="보류 — 30일 뒤 알람">보류</button>' +
-                '<button type="button" class="decidebtn del' + (dec === 'deleted' ? ' on' : '') + '" data-decide="' + a.id + '" data-decision="deleted" data-room="' + esc(a.room) + '" title="삭제 — 끝난 안건으로 보고 이 칸에서 뺍니다">삭제</button>' +
-              '</span>'
-            : '') +
+          '<span class="agwho">#' + p.id + ' · ' + esc(pinnedRoomName(p.room)) + ' · ' + esc(p.sender || '') + ' · ' + esc(kstTime(p.created_at)) + '</span>' +
         '</div>' +
       '</div>';
     }).join('');
   }
-  function loadAgendas(){
-    return api('/api/agendas?decision=all&limit=200', {etag:true}).then(function(d){
-      if (d && d.not_modified) return;
-      state.agendas = d.agendas || [];
-      state.agendaCounts = d.counts || {approved:0, rejected:0, held:0, deleted:0};
-      state.agendaAlarms = d.alarms || 0;
-      renderAgendas();
-      if (devOpen()) renderRooms(); // 안건이 바뀌면 프로젝트 단계도 다시 판정
+  function loadPinned(){
+    return api('/api/pinned?limit=100', {etag:true}).then(function(d){
+      if (!d || d.not_modified) return;
+      state.pinned = d.pinned || [];
+      renderPinned();
     }).catch(function(){}).then(function(){ return loadProjectStages(); });
   }
   /* 왼쪽 요약에서 안건을 누르면 그 방·그 글로 이동 */
@@ -3037,25 +2867,12 @@
     state.pendingScrollTo = id;
     switchRoom(room);
   }
-  if ($('agendaBox')){
-    $('agendaBox').addEventListener('click', function(e){
-      var dec = e.target.closest('[data-decide]');
-      if (dec){
-        setDecision(dec.getAttribute('data-room') || state.room, parseInt(dec.getAttribute('data-decide'), 10), dec.getAttribute('data-decision'));
-        return;
-      }
-      var open = e.target.closest('[data-agopen]');
+  if ($('pinnedBox')){
+    $('pinnedBox').addEventListener('click', function(e){
+      var open = e.target.closest('[data-pgopen]');
       if (open){
-        openAgenda(open.getAttribute('data-room'), parseInt(open.getAttribute('data-agopen'), 10));
+        openAgenda(open.getAttribute('data-room'), parseInt(open.getAttribute('data-pgopen'), 10));
       }
-    });
-  }
-  if (elAgendaTabs){
-    elAgendaTabs.addEventListener('click', function(e){
-      var b = e.target.closest('[data-adec]');
-      if (!b) return;
-      state.agendaFilter = b.getAttribute('data-adec');
-      renderAgendas();
     });
   }
 
@@ -3261,7 +3078,7 @@
           }
           // 프로젝트 필터가 방금 보낸 글을 가린다면 필터를 풀어 글을 보이게 한다
           if (isProjectFilterActive() && !matchProject(d.message)) setProjectFilter(PROJECT_ALL);
-          if (d.message.agenda) loadAgendas();
+          if (d.message.agenda) loadPinned();
         }
         loadRooms().catch(function(){});
       })
@@ -3319,8 +3136,8 @@
     elAgendaBtn.classList.toggle('agenda-on', state.agendaDraft);
     elAgendaBtn.setAttribute('aria-pressed', state.agendaDraft ? 'true' : 'false');
     elAgendaBtn.title = state.agendaDraft
-      ? '안건으로 올립니다 — 누르면 해제'
-      : '안건으로 올리기 — 보스 승인·미승인 대상';
+      ? '안건 표시를 달아 보냅니다 — 누르면 해제'
+      : '안건 표시 달기 — 주제 꼬리표';
   }
   if (elAgendaBtn){
     elAgendaBtn.addEventListener('click', function(){
@@ -3330,7 +3147,7 @@
   }
 
   /* ---------- boot ---------- */
-  /* 내 권한 확인 — 공용 키(읽기 전용)인지, 보스(승인·미승인 버튼)인지 */
+  /* 내 권한 확인 — 공용 키(읽기 전용)인지, 보스(프로젝트 단계·고정을 고칠 수 있는 사람)인지 */
   function loadMe(){
     return fetch('/api/me', {headers:{'X-Room-Key': state.key}, cache:'no-store'})
       .then(function(r){ return r.json(); })
@@ -3342,7 +3159,7 @@
           setStatus(false, '공용 API_KEY(읽기 전용)로 입장했습니다 · 메시지는 웹 입장 비밀번호 키로 로그인해야 보낼 수 있어요');
         }
         renderAll({keepScroll:true});
-        renderAgendas();
+        renderPinned();
       })
       .catch(function(){});
   }
@@ -3370,13 +3187,13 @@
     loadRooms().catch(function(){ setStatus(false, '연결 끊김'); });
     loadMessages(true);
     loadMembers();
-    loadAgendas();
+    loadPinned();
     if (state.timer) clearInterval(state.timer);
     var lastHiddenPoll = 0, lastViewPoll = 0;
     function pollView(){
       lastViewPoll = Date.now();
       loadRooms().catch(function(){});
-      loadAgendas();
+      loadPinned();
     }
     state.timer = setInterval(function(){
       var now = Date.now();
@@ -3386,7 +3203,7 @@
         lastHiddenPoll = now;
         loadMessages(false);
         loadRooms().catch(function(){});
-        loadAgendas();
+        loadPinned();
         loadMembers();
         return;
       }
@@ -3405,7 +3222,7 @@
         // 다시 보이면 바로 한 번에 맞춘다(새 글·방·안건·AI 상태)
         loadMessages(false);
         loadRooms().catch(function(){});
-        loadAgendas();
+        loadPinned();
         loadMembers();
         updateLatestBtn();
       }

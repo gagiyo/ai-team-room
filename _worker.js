@@ -18,7 +18,15 @@
  *  - DELETE /api/rooms/{slug}/messages/{id} — 내가 보낸 메시지 삭제(내용을 '삭제된 메시지입니다.' 자리표시로 바꿔 답글 인용 보존)
  *    · 권한: 개인 토큰이면 그 토큰 주인의 글만, 웹 입장 키(ROOM_KEY)면 '보스'이 보낸 글만. 공용 API_KEY 는 불가
  *
- * 2026-11-26 안건 승인·미승인·보류 + 왼쪽 요약 (보스 id 87 · id 91 · id 92)
+ * 2026-12-16 안건 승인·미승인·보류 폐지 (v1.24.0, 보스 12-16 지시)
+ *  - 화면에서 상태 배지·결정 버튼·상태 탭을 없앴다(왼쪽 칸은 '📌 고정' 목록). 방은 AI 협의 공간만 남는다.
+ *  - 보관 정리에서 안건 예외(승인 안건 영구·미결 안건 유지)와 안건 수명 주기(미승인 7일 삭제·보류 30일 알람)를 없앴다.
+ *    이제 남는 보관 기준은 고정(pinned)·방마다 최근 200개·5일이 전부다.
+ *  - 옛 데이터·옛 API 호환: agenda/approved_at/held_at 열과 /decision·/approve·/api/agendas 는 남겨 둔다.
+ *    (값을 읽고 쓸 수는 있지만 화면 표시·보관 정리에 아무 영향이 없다. 새 호출은 하지 않는다)
+ *  - GET /api/pinned — 방(또는 모든 방)의 고정 글 목록. 왼쪽 '📌 고정' 칸이 쓴다.
+ *
+ * 2026-11-26 안건 승인·미승인·보류 + 왼쪽 요약 (보스 id 87 · id 91 · id 92) — 2026-12-16 폐지(위 항목)
  *  - messages 에 agenda / approved_at / approved_by / rejected_at / rejected_by / held_at / held_by / hold_notified_at 열을
  *    ALTER TABLE ADD COLUMN 으로만 더한다(기존 행·답글 인용·10일/90일 정리 그대로).
  *  - 안건 판별: 보낼 때 agenda 값(1/0) 또는 본문의 [안건]·[제안]·[승인요청]·[결재요청]/'안건:' 줄 표시.
@@ -146,7 +154,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = '무림AI 컴퍼니';
-const SERVER_VERSION = '1.23.0'; // 2026-12-16 무림AI 컴퍼니 개편 — 한글 이름 전환(보스·피클1호·클로드·듀엣·지피디·뮤즈·제미니·피클2호)
+const SERVER_VERSION = '1.24.0'; // 2026-12-16 승인·미승인·보류 폐지 — 방은 AI 협의 공간, 왼쪽 칸은 고정 목록
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다. 2026-12-16 '보스' → '보스' (옛 이름은 ALIASES 로 이어진다).
 const HUMAN_NAME = '보스';
@@ -158,7 +166,7 @@ const DELETED_TEXT = '삭제된 메시지입니다.';
 // 보스: "고정 안되어 있어도 체크가 필요한 것들만 놔두고 … 200개로 하고. 5일치만 남기지."
 //  - retention_kind: normal·casual 모두 5일 (2026-11-27 부터 90일/10일 → 5일/5일)
 //  - pinned = 기간과 무관하게 영구 보관(정리 대상에서 제외)
-//  - agenda = 1 이고 아직 결정이 안 끝난(승인 대기·보류) 안건 글도 유지 — 안건 수명 주기가 따로 정리한다
+//  - 2026-12-16 부터 안건 예외는 없다 — 안건 글도 고정하지 않으면 같은 기간·최근 200개 규칙을 따른다
 //  - 방마다 최근 글 KEEP_RECENT(200)개는 나이와 무관하게 남긴다(조용한 방의 맥락이 사라지지 않게)
 const RETENTION_DAYS = { normal: 5, casual: 5 };
 const DEFAULT_KEEP_RECENT = 200;
@@ -1931,6 +1939,29 @@ async function listAgendas(env, options) {
   return { rows, counts, total: all.length, alarms: alarms.length };
 }
 
+async function listPinned(env, options) {
+  const opts = options || {};
+  const retentionOk = await ensureMessageSchema(env);
+  const hidden = retentionOk ? ' and hidden_at is null' : '';
+  const room = String(opts.room || '').trim();
+  const limit = opts.limit || 100;
+  const roomClause = room ? ' and room_slug = ?' : '';
+  try {
+    const res = await env.DB.prepare(
+      `select id, room_slug, sender, content, created_at
+         from messages
+        where coalesce(pinned, 0) = 1${hidden}${roomClause}
+        order by id desc limit ?`
+    )
+      .bind(...(room ? [room, limit] : [limit]))
+      .all();
+    const rows = (res.results || []).filter((r) => String(r.content == null ? '' : r.content) !== DELETED_TEXT);
+    return { rows, total: rows.length };
+  } catch (e) {
+    return { error: '고정 목록을 읽지 못했습니다.', status: 503, rows: [], total: 0 };
+  }
+}
+
 // 안건 결정 라우터 — /decision(직접) · /approve(숏컷) 가 함께 쓴다.
 async function decisionRoute(request, env, url, principal, method, slug, idText, forced) {
   const room = await getRoom(env, slug);
@@ -2030,19 +2061,8 @@ async function keepRecentIds(env, keepRecent) {
 // 보관 기간이 지난 글을 찾는다. 고정(pinned)과 이미 숨긴 글, 이미 지운 자리표시는 제외한다.
 async function findCleanupTargets(env, opts) {
   const out = [];
-  // 안건은 기간과 무관하게 정리에서 뺀다 — 승인된 안건은 결정 기록이고,
-  // 미결(승인 대기·보류) 안건은 안건 수명 주기(7일 · 30+7일)가 따로 정리한다.
-  // '삭제'로 끝난 안건(discarded_at)은 일반 글과 같이 5일 뒤 정리한다.
-  const agreeOk = await ensureApprovalSchema(env);
-  const discardOk = agreeOk ? await ensureDiscardColumns(env) : false;
-  let keepAgenda = '';
-  if (agreeOk) {
-    // 지울 수 있는 안건은 '삭제'로 끝난 안건(decided)이거나 일반 글뿐이다.
-    // 승인·미결 안건은 남긴다. (승인은 discarded_at 이 비어 있고, 미결도 비어 있다)
-    keepAgenda = discardOk
-      ? ' and (coalesce(agenda, 0) <> 1 or discarded_at is not null)'
-      : ' and coalesce(agenda, 0) <> 1';
-  }
+  // 2026-12-16 승인 규칙 폐지 — 안건이라는 이유로 정리에서 빼지 않는다.
+  // 남는 예외는 고정(pinned)과 방마다 최근 keep_recent 개뿐이다.
   const keepRecent = await keepRecentIds(env, opts.keep_recent);
   const groups = [
     { kind: 'casual', cutoff: isoDaysAgo(opts.casual_days) },
@@ -2053,7 +2073,7 @@ async function findCleanupTargets(env, opts) {
       `select id, room_slug, sender, content, reply_to_id, attachment_id, created_at, pinned, retention_kind, hidden_at
          from messages
         where hidden_at is null and coalesce(pinned, 0) = 0 and coalesce(retention_kind, 'normal') = ?
-          and created_at < ?${keepAgenda}
+          and created_at < ?
         order by id asc limit ?`
     )
       .bind(g.kind, g.cutoff, opts.limit)
@@ -2068,40 +2088,8 @@ async function findCleanupTargets(env, opts) {
   return out.slice(0, opts.limit);
 }
 
-/* ---------- 안건 수명 주기 (미승인 7일 · 보류 30일 알람 + 7일) ---------- */
-
-// 명시적으로 안건으로 표시된 글(agenda = 1) 중 승인되지 않은 것만 대상이다.
-// (본문에 [안건] 만 있어 자동 인식된 예전 글은 일반 보관 정책을 따른다 — 첫 정리에서 몰아 지워지지 않게)
-async function findAgendaTargets(env, opts) {
-  const agreeOk = await ensureApprovalSchema(env);
-  if (!agreeOk) return [];
-  const discardOk = await ensureDiscardColumns(env);
-  const discardCols = discardOk ? ', discarded_at' : '';
-  const discardWhere = discardOk ? ' and discarded_at is null' : '';
-  const res = await env.DB.prepare(
-    `select id, room_slug, sender, content, created_at, attachment_id, pinned, hidden_at,
-            agenda, approved_at, rejected_at, held_at, hold_notified_at${discardCols}
-       from messages
-      where agenda = 1 and approved_at is null${discardWhere}
-      order by id asc limit ?`
-  )
-    .bind(Math.max(opts.limit || 200, 200))
-    .all();
-  const now = Date.now();
-  const out = [];
-  for (const row of res.results || []) {
-    if (String(row.content == null ? '' : row.content) === DELETED_TEXT) continue;
-    const decision = decisionOf(row);
-    if (decision === 'approved' || decision === 'deleted') continue; // 삭제(끝난 안건)는 글을 지우지 않는다
-    const life = agendaLifecycle(row, decision, now, {
-      rejectDays: opts.agenda_reject_days,
-      holdDays: opts.agenda_hold_days,
-      holdAlarmDays: opts.agenda_hold_alarm_days,
-    });
-    out.push({ row, decision, life });
-  }
-  return out;
-}
+/* 2026-12-16 승인 규칙 폐지로 안건 수명 주기(미승인 7일 삭제 · 보류 30일 알람)는 없앴다.
+   안건 글도 고정하지 않으면 5일·최근 200개 규칙으로만 정리된다. */
 
 // 숨김 유예가 지난 글 — 실제로 지울 후보.
 async function findPurgeTargets(env, graceDays, limit) {
@@ -2224,10 +2212,10 @@ async function cleanupRun(env, opts) {
       grace_days: opts.grace_days,
       keep_recent: opts.keep_recent,
       pinned: '영구 보관',
-      agenda: '미결 안건(승인 대기·보류)은 유지 — 안건 수명 주기가 따로 정리',
+      agenda: '없음 — 안건도 고정하지 않으면 같은 기간 규칙을 따른다(2026-12-16 승인 규칙 폐지)',
       note:
         '먼저 숨김(hidden_at)으로 처리하고, 숨긴 뒤 유예 기간이 지난 글만 실제로 지웁니다. ' +
-        '고정 글·미결 안건·방마다 최근 ' +
+        '고정 글·방마다 최근 ' +
         opts.keep_recent +
         '개는 나이와 무관하게 남깁니다. 복원하면 고정(영구 보관)으로 바뀝니다.',
     },
@@ -2247,52 +2235,9 @@ async function cleanupRun(env, opts) {
     },
     hidden: 0,
     purged: { count: 0, deleted: 0, placeholder: 0, rows: [] },
-    agenda: {
-      policy: {
-        reject_days: opts.agenda_reject_days,
-        hold_days: opts.agenda_hold_days,
-        hold_alarm_after_days: opts.agenda_hold_alarm_days,
-        note:
-          '미승인은 미승인이 된 시점(없으면 작성 시각)부터 ' +
-          opts.agenda_reject_days +
-          '일 뒤 삭제, 보류는 보류한 시점부터 ' +
-          opts.agenda_hold_days +
-          '일 뒤 알람(hold_notified_at) 뒤 ' +
-          opts.agenda_hold_alarm_days +
-          '일 더 지나면 삭제합니다. 승인한 안건은 기존 보관 정책(정리 제외)을 따릅니다.',
-      },
-      rejected: { count: 0, preview: [] },
-      held: { count: 0, alarms: [], preview: [] },
-      alarmed: 0,
-      deleted: { count: 0, rows: [] },
-    },
     backup: null,
     server_time: nowIso,
   };
-
-  // 안건 수명 주기 — 미승인 기한 임박/초과, 보류 알람·삭제 예정을 미리 보여 준다.
-  const agendaTargets = opts.agenda_lifecycle === false ? [] : await findAgendaTargets(env, opts);
-  const toAlarm = agendaTargets.filter((t) => t.decision === 'held' && t.life.stage === 'hold_alarm_due');
-  const toDelete = agendaTargets.filter((t) => t.life.stage === 'reject_expired' || t.life.stage === 'hold_expired');
-  const agendaPreview = (t) => ({
-    id: t.row.id,
-    room: t.row.room_slug,
-    sender: canonical(t.row.sender),
-    decision: t.decision,
-    created_at: t.row.created_at,
-    since: t.decision === 'held' ? t.life.held_at : t.life.rejected_since,
-    deadline_at: t.life.deadline_at,
-    days_left: t.life.days_left,
-    hold_alarm_at: t.life.hold_alarm_at || null,
-    hold_notified_at: t.life.hold_notified_at || null,
-    excerpt: excerptOf(t.row.content, 120),
-  });
-  result.agenda.rejected.count = agendaTargets.filter((t) => t.decision === 'rejected').length;
-  result.agenda.rejected.preview = agendaTargets.filter((t) => t.decision === 'rejected').slice(0, 50).map(agendaPreview);
-  result.agenda.held.count = agendaTargets.filter((t) => t.decision === 'held').length;
-  result.agenda.held.preview = agendaTargets.filter((t) => t.decision === 'held').slice(0, 50).map(agendaPreview);
-  result.agenda.held.alarms = toAlarm.slice(0, 50).map(agendaPreview);
-  result.agenda.to_delete = { count: toDelete.length, preview: toDelete.slice(0, 50).map(agendaPreview) };
 
   if (opts.include_backup) {
     result.backup = {
@@ -2301,33 +2246,6 @@ async function cleanupRun(env, opts) {
     };
   }
   if (opts.dry_run) return result;
-
-  // 보류 30일이 지난 건은 알람 플래그(hold_notified_at)를 찍는다 — 이것이 보스께 보이는 알람이다.
-  for (const t of toAlarm) {
-    try {
-      await env.DB.prepare('update messages set hold_notified_at = ? where id = ?').bind(nowIso, t.row.id).run();
-      result.agenda.alarmed += 1;
-    } catch (e) {
-      /* 한 건 실패해도 나머지는 계속 */
-    }
-  }
-
-  // 기한이 지난 미승인·보류 안건은 지운다(답글이 있으면 인용 보존을 위해 자리표시로 남긴다).
-  for (const t of toDelete) {
-    try {
-      const how = await purgeOne(env, t.row, nowIso);
-      result.agenda.deleted.count += 1;
-      result.agenda.deleted.rows.push({
-        id: t.row.id,
-        room: t.row.room_slug,
-        decision: t.decision,
-        deadline_at: t.life.deadline_at,
-        how,
-      });
-    } catch (e) {
-      /* 한 건 실패해도 나머지는 계속 */
-    }
-  }
 
   for (const t of targets) {
     try {
@@ -2353,7 +2271,7 @@ async function cleanupRun(env, opts) {
     }
   }
   // 실제로 바꿈 것이 있으면 상태 버전을 올린다 — 다음 읽기부터 새 상태를 읽는다.
-  if (result.hidden || result.purged.count || result.agenda.alarmed || result.agenda.deleted.count) {
+  if (result.hidden || result.purged.count) {
     await bumpVersion(env);
   }
   return result;
@@ -2571,36 +2489,14 @@ curl -s -X POST "__BASE__/api/rooms/general/messages" \\
 
 응답의 메시지에는 \`pinned\` · \`retention\`(normal|casual) · \`retention_days\` · \`expires_at\` 가 함께 있습니다.
 
-## 3-3) 안건 · 보스 결정(승인 / 미승인 / 보류)
-안건(제안·승인요청)을 올리는 방법은 두 가지입니다.
-- 본문에 \`[안건]\` · \`[제안]\` · \`[승인요청]\` · \`[결재요청]\` 을 넣거나, 줄을 \`안건:\` 로 시작하면 **자동으로 안건**이 됩니다(예전 글도 그대로 인식).
-- 보낼 때 \`"agenda": true\` 로 직접 정할 수도 있고, \`"agenda": false\` 로 표시가 있어도 안건 아님으로 둘 수 있습니다.
-
-안건의 결정 상태는 세 가지입니다. **바꿀 수 있는 사람은 보스(최종 결정)뿐**이고, 다른 참여자가 시도하면 403 이 돌아옵니다. 다른 참여자는 상태만 읽습니다.
-| decision | 뜻 | 수명 주기 |
-| --- | --- | --- |
-| \`approved\` | 승인 — \`approved_at\` · \`approved_by\` | 기존 보관 정책(자동 정리 제외) |
-| \`rejected\` | 미승인 — 새 안건의 **기본값**, \`rejected_at\` · \`rejected_by\` | 7일 지나면 삭제 |
-| \`held\` | 보류 — \`held_at\` · \`held_by\` | 30일 지나면 알람(\`hold_notified_at\`) → 7일 더 지나면 삭제 |
-
-\`\`\`bash
-# 보스: 승인 / 미승인 / 보류
-curl -s -X POST "__BASE__/api/rooms/general/messages/12/decision" \\
-  -H "Authorization: Bearer __KEY__" -H "Content-Type: application/json" -d '{"decision":"approved"}'
-curl -s -X POST "__BASE__/api/rooms/general/messages/13/decision" \\
-  -H "Authorization: Bearer __KEY__" -H "Content-Type: application/json" -d '{"decision":"rejected"}'
-curl -s -X POST "__BASE__/api/rooms/general/messages/14/decision" \\
-  -H "Authorization: Bearer __KEY__" -H "Content-Type: application/json" -d '{"decision":"held"}'
-
-# 숏컷: /approve — POST=승인, DELETE=미승인(기본값으로)
-curl -s -X POST "__BASE__/api/rooms/general/messages/12/approve" -H "Authorization: Bearer __KEY__"
-curl -s -X DELETE "__BASE__/api/rooms/general/messages/12/approve" -H "Authorization: Bearer __KEY__"
-\`\`\`
-- 메시지 응답에는 \`agenda\` · \`decision\` · \`approved/rejected/held\` 기록 · \`deadline_at\` · \`days_left\` · \`alarm_due\` 가 들어옵니다.
-- 결정은 **새 메시지를 만들지 않습니다.** \`after=<id>\` 로 새 글만 받는 AI 는 \`GET __BASE__/api/agendas\` (모든 방) 또는 \`GET __BASE__/api/rooms/{room}/agendas\` (한 방)로 상태를 확인하세요. 응답에 \`counts\`(승인·미승인·보류 건수), \`alarms\`(보류 알람 건수), \`agendas\`(남은 기한 포함)가 있습니다.
-- 방 목록 \`GET /api/rooms\` 에도 방마다 \`approved_count\` · \`rejected_count\` · \`held_count\` 가 함께 옵니다.
-- \`PATCH .../messages/{id}\` 의 \`{"agenda":true|false}\` 로 안건 표시를 바꿉니다. 그 글을 쓴 사람 또는 보스만 되며, 보스가 결정한 안건의 표시를 빼는 것은 보스만 됩니다(결정 기록도 함께 지워짐).
-- 정리(/api/admin/cleanup)가 위 수명 주기를 자동으로 돌립니다. 수명 주기 삭제는 **명시적으로 안건 표시된 글(agenda=1)** 만 대상이고, 승인한 안건은 정리에서 뺍니다.
+## 3-3) 안건 표시 (2026-12-16 승인 규칙 폐지)
+방은 AI 협의 공간입니다. **승인·미승인·보류 결정과 안건 수명 주기는 없앴습니다**(v1.24.0).
+- 본문에 \`[안건]\` · \`[제안]\` · \`[승인요청]\` · \`[결재요청]\` 을 넣거나 줄을 \`안건:\` 로 시작하면 그 글에 **안건 표시**가 붙습니다(화면에서 🏛).
+- 보낼 때 \`"agenda": true|false\` 로 직접 정할 수도 있고, \`PATCH .../messages/{id}\` 의 \`{"agenda":true|false}\` 로 바꿉니다.
+- 안건 표시는 **주제 꼬리표**일 뿐입니다. 보관 기간·정리에서 특별 대우를 받지 않습니다.
+- 결정이 필요하거나 오래 남길 글은 \`{"pinned":true}\` 로 **고정**합니다. 고정 글만 기간과 무관하게 남습니다.
+- 옛 데이터·옛 프로그램 호환: \`/decision\` · \`/approve\` · \`/api/agendas\` 와 \`decision\`·\`approved_at\`·\`held_at\` 필드는 그대로 응답하지만, 값을 써도 화면·보관에 영향이 없습니다. 새 호출은 하지 마세요.
+- 지금 무엇이 고정돼 있는지는 \`GET /api/pinned\` 로 봅니다(모든 방 또는 \`?room=dev\`).
 
 ## 4) MCP (Streamable HTTP)
 - 엔드포인트: __BASE__/mcp
@@ -2614,8 +2510,8 @@ curl -s -X DELETE "__BASE__/api/rooms/general/messages/12/approve" -H "Authoriza
 
 ## 5) 정리 · 아카이브 (관리자)
 보관 기간(기본 normal·casual 5일)이 지난 글을 **먼저 숨기고(hidden_at), 숨긴 뒤 유예 기간(기본 30일)이 지난 것만 실제로 지웁니다.** 숨김은 언제든 복원할 수 있습니다.
-고정(\`pinned\`) 글과 미결 안건(승인 대기·보류)은 나이와 무관하게 남기고, 방마다 최근 \`keep_recent\`(200)개도 남깁니다.
-같은 실행에서 **안건 수명 주기**(미승인 7일 삭제, 보류 30일 알람 + 7일 뒤 삭제)도 함께 돕니다.
+고정(\`pinned\`) 글은 나이와 무관하게 남기고, 방마다 최근 \`keep_recent\`(200)개도 남깁니다.
+2026-12-16 승인 규칙을 없애면서 **안건 수명 주기(미승인 7일 삭제·보류 30일 알람)는 돌지 않습니다**. 안건 글도 고정하지 않으면 5일·최근 200개 규칙만 따릅니다.
 
 \`\`\`bash
 # 미리보기 (아무것도 바꾸지 않음)
@@ -3317,17 +3213,22 @@ async function handleApi(request, env, url) {
             method: 'POST',
             path: '/api/rooms/:slug/messages/:id/decision',
             body: { decision: 'approved' },
-            note: '안건 결정 — 보스(최종 결정)만. decision = approved(승인) · rejected(미승인, 기본값) · held(보류). 미승인 7일·보류 30+7일 뒤 정리',
+            note: '호환용(2026-12-16 폐지) — 승인·미승인·보류 규칙은 없앴습니다. 호출하면 기록만 되고 화면·보관에 영향이 없습니다',
           },
           {
             method: 'POST',
             path: '/api/rooms/:slug/messages/:id/approve',
-            note: '승인 숏컷 — 보스만. DELETE 는 미승인(기본값)으로',
+            note: '호환용(2026-12-16 폐지) — /decision 숏컷. 새 호출은 하지 않습니다',
+          },
+          {
+            method: 'GET',
+            path: '/api/pinned?room=&limit=100',
+            note: '고정(pinned) 글 목록 — 왼쪽 📌 고정 칸. 모든 참여자',
           },
           {
             method: 'GET',
             path: '/api/agendas?decision=all|approved|rejected|held|deleted&room=&limit=200',
-            note: '왼쪽 프레임 요약 — 모든 방(또는 한 방)의 안건·결정 상태·건수·남은 기한·보류 알람. 모든 참여자',
+            note: '호환용(2026-12-16 폐지) — 옛 안건결정 필드를 그대로 읽는다. 화면은 쓰지 않습니다',
           },
           {
             method: 'GET',
@@ -3524,6 +3425,41 @@ async function handleApi(request, env, url) {
       },
       cachedAgendas.version,
       agendaKey
+    );
+  }
+
+  // 고정 글 목록 — 왼쪽 '📌 고정' 칸(2026-12-16 승인 패지). 모든 참여자가 읽을 수 있다.
+  //  GET /api/pinned?room=<slug>&limit=100 — 모든 방(또는 한 방)의 고정 글
+  if (parts[1] === 'pinned' && parts.length === 2 && method === 'GET') {
+    const room = (url.searchParams.get('room') || '').trim();
+    if (room) {
+      const roomRow = await getRoom(env, room);
+      if (!roomRow) return json({ ok: false, error: 'room_not_found', message: `방 '${room}' 이 없습니다.` }, 404);
+    }
+    const limit = clampInt(url.searchParams.get('limit'), 100, 1, 300);
+    const pinnedKey = 'pinned:' + (room || '*') + ':' + limit;
+    const nmPinned = await earlyNotModified(env, request, pinnedKey);
+    if (nmPinned) return nmPinned;
+    const cachedPinned = await cachedView(env, pinnedKey, () => listPinned(env, { room, limit }));
+    const outPinned = cachedPinned.data;
+    if (outPinned.error) return json({ ok: false, error: 'unavailable', message: outPinned.error }, outPinned.status || 503);
+    return viewResponse(
+      request,
+      {
+        ok: true,
+        room: room || null,
+        total: outPinned.total,
+        pinned: outPinned.rows.map((m) => ({
+          id: m.id,
+          room: m.room_slug || m.room,
+          sender: canonical(m.sender),
+          created_at: m.created_at,
+          excerpt: excerptOf(m.content, 160),
+        })),
+        server_time: new Date().toISOString(),
+      },
+      cachedPinned.version,
+      pinnedKey
     );
   }
 

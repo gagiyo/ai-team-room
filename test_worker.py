@@ -783,7 +783,7 @@ TESTS = r"""
   ok('agenda: legacy db list ok', oldList.status === 200 && JSON.parse(oldList.body).messages.length === 1, oldList.status);
   var oldClean = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/cleanup?keep_recent=0', {headers:{authorization:'Bearer legacy-shared-key'}}), envOld);
   var oldCleanJson = JSON.parse(oldClean.body);
-  ok('agenda: legacy db cleanup ok', oldClean.status === 200 && oldCleanJson.agenda && oldCleanJson.agenda.to_delete.count === 0, oldClean.status + ' ' + oldClean.body.slice(0,160));
+  ok('cleanup: legacy db cleanup ok', oldClean.status === 200 && oldCleanJson.agenda === undefined, oldClean.status + ' ' + oldClean.body.slice(0,160));
   var oldDecide = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages/1/decision', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{decision:'approved'}}), envOld);
   ok('agenda: legacy db decision 503', oldDecide.status === 503 && JSON.parse(oldDecide.body).error === 'unavailable', oldDecide.status);
   var oldAgendas = await __handler.fetch(makeReq('https://x.pages.dev/api/agendas', {headers:{authorization:'Bearer legacy-shared-key'}}), envOld);
@@ -796,7 +796,7 @@ TESTS = r"""
   var addedCols = Object.keys(envCols.DB._raw.cols).filter(function(c){ return ['agenda','approved_at','approved_by','rejected_at','rejected_by','held_at','held_by','hold_notified_at'].indexOf(c) !== -1; });
   ok('agenda: alters 8 columns', addedCols.length === 8, JSON.stringify(Object.keys(envCols.DB._raw.cols)));
 
-  // 13) 수명 주기 — 미승인 7일 삭제 · 보류 30일 알람 + 7일 삭제 · 승인/자동인식 예전 글 보존
+  // 13) 승인 규칙 패지(v1.24.0) — 안건 수명 주기가 없고, 안건도 일반 보관 규칙을 따른다
   var env3 = makeEnv();
   var db3 = env3.DB._raw;
   function put3(id, daysAgo, content, extra){
@@ -809,49 +809,35 @@ TESTS = r"""
     return row;
   }
   function call3(path, opts){ return __handler.fetch(makeReq('https://x.pages.dev' + path, opts), env3); }
-  var lcRejected = put3(101, 8, '[안건] 8일 지난 미승인 안건', {agenda:1});
-  var lcRejectedOld = put3(102, 20, '[안건] 미승인 기록이 8일 전인 안건', {agenda:1, rejected_at: isoAgo(8), rejected_by:'지존'});
+  put3(101, 8, '[안건] 8일 지난 안건', {agenda:1});
+  put3(102, 20, '[안건] 미승인 기록이 있는 안건', {agenda:1, rejected_at: isoAgo(8), rejected_by:'보스'});
   put3(103, 8, '위 안건에 달린 답글', {reply_to_id: 102});
-  var lcHeldAlarm = put3(104, 31, '[안건] 보류 31일 — 알람 차례', {agenda:1, held_at: isoAgo(31), held_by:'지존'});
-  var lcHeldExpired = put3(105, 40, '[안건] 보류 알람 뒤 9일 — 삭제 차례', {agenda:1, held_at: isoAgo(40), held_by:'지존', hold_notified_at: isoAgo(9)});
-  var lcApproved = put3(106, 100, '[안건] 오래전 승인된 안건', {agenda:1, approved_at: isoAgo(95), approved_by:'지존'});
-  var lcAutoOld = put3(107, 3, '[안건] 예전 자동 인식 글(열 없던 시절)', {agenda: null});
-  var lcPlainOld = put3(108, 95, '그냥 오래된 일반 글');
+  put3(104, 31, '[안건] 보류 31일 — 더 이상 알람·삭제 없음', {agenda:1, held_at: isoAgo(31), held_by:'보스'});
+  put3(105, 40, '[안건] 보류 알람이 찍혔던 글', {agenda:1, held_at: isoAgo(40), held_by:'보스', hold_notified_at: isoAgo(9)});
+  put3(106, 100, '[안건] 오래전 승인된 안건', {agenda:1, approved_at: isoAgo(95), approved_by:'보스'});
+  put3(107, 3, '[안건] 예전 자동 인식 글(열 없던 시절)', {agenda: null});
+  put3(109, 100, '[안건] 고정한 기준 글', {agenda:1, approved_at: isoAgo(95), approved_by:'보스', pinned: 1});
 
   var lcPrev = await call3('/api/admin/cleanup?keep_recent=0', {headers:{authorization:'Bearer legacy-shared-key'}});
   var lcPrevJson = JSON.parse(lcPrev.body);
-  var prevIds = lcPrevJson.agenda.to_delete.preview.map(function(x){ return x.id; }).sort(function(a,b){ return a-b; });
-  ok('agenda: cleanup preview is dry-run', lcPrev.status === 200 && lcPrevJson.dry_run === true, lcPrev.status + ' ' + lcPrev.body.slice(0,120));
-  ok('agenda: preview to_delete exact', prevIds.join(',') === '101,102,105', prevIds.join(','));
-  ok('agenda: preview holds alarm', lcPrevJson.agenda.held.alarms.length === 1 && lcPrevJson.agenda.held.alarms[0].id === 104, JSON.stringify(lcPrevJson.agenda.held.alarms));
-  ok('agenda: preview keeps approved/auto/plain', lcPrevJson.agenda.to_delete.preview.every(function(x){ return [106,107,108].indexOf(x.id) === -1; }), 'ok');
-  ok('agenda: preview touched nothing', db3.messages.length === 8 && db3.messages.filter(function(m){ return m.hold_notified_at; }).length === 1 && !db3.messages.filter(function(m){ return m.hidden_at; }).length, 'rows ' + db3.messages.length);
+  var prevIds = lcPrevJson.targets.preview.map(function(x){ return x.id; }).sort(function(a,b){ return a-b; });
+  ok('cleanup: 제거 후 응답에 안건 수명 주기가 없다', lcPrev.status === 200 && lcPrevJson.dry_run === true && lcPrevJson.agenda === undefined, lcPrev.status + ' ' + lcPrev.body.slice(0,160));
+  ok('cleanup: 안건도 5일 규칙으로 정리 대상', prevIds.join(',') === '101,102,103,104,105,106', prevIds.join(','));
+  ok('cleanup: 고정한 안건만 남긴다', prevIds.indexOf(109) === -1 && prevIds.indexOf(107) === -1, prevIds.join(','));
+  ok('cleanup: dry-run 은 아무것도 바꾸지 않는다', db3.messages.length === 8 && !db3.messages.filter(function(m){ return m.hidden_at; }).length && db3.messages.filter(function(m){ return m.hold_notified_at; }).length === 1, 'rows ' + db3.messages.length);
   var lcTokRes = await call3('/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['연금술사']}});
   var lcAllyTok = JSON.parse(lcTokRes.body).tokens[0].token;
   var lcAgent = await call3('/api/admin/cleanup', {headers:{authorization:'Bearer ' + lcAllyTok}});
-  ok('agenda: cleanup agent 403', lcAgent.status === 403, lcAgent.status);
+  ok('cleanup: agent 403', lcAgent.status === 403, lcAgent.status);
 
   var lcRun = await call3('/api/admin/cleanup', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{purge:true, keep_recent:0}});
   var lcRunJson = JSON.parse(lcRun.body);
   var left = db3.messages.map(function(m){ return m.id; });
-  ok('agenda: cleanup alarmed held', lcRunJson.agenda.alarmed === 1 && !!db3.messages.filter(function(m){ return m.id === 104; })[0].hold_notified_at, JSON.stringify({alarmed: lcRunJson.agenda.alarmed}));
-  ok('agenda: cleanup deleted 3', lcRunJson.agenda.deleted.count === 3 && left.indexOf(101) === -1 && left.indexOf(105) === -1 && left.indexOf(102) !== -1, JSON.stringify({deleted: lcRunJson.agenda.deleted.rows, left: left}));
-  ok('agenda: reply kept as placeholder', db3.messages.filter(function(m){ return m.id === 102; })[0].content === '삭제된 메시지입니다.', db3.messages.filter(function(m){ return m.id === 102; })[0].content);
-  ok('agenda: approved kept out of retention', left.indexOf(106) !== -1 && !db3.messages.filter(function(m){ return m.id === 106; })[0].hidden_at, JSON.stringify({has: left.indexOf(106), hidden: db3.messages.filter(function(m){ return m.id === 106; })[0].hidden_at}));
-  ok('agenda: auto-detected old kept', left.indexOf(107) !== -1 && !db3.messages.filter(function(m){ return m.id === 107; })[0].hidden_at, 'auto old kept');
-  ok('agenda: plain old still hidden', !!db3.messages.filter(function(m){ return m.id === 108; })[0].hidden_at, 'plain hidden');
-
-  var lcAgain = await call3('/api/admin/cleanup', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{purge:true, keep_recent:0}});
-  ok('agenda: cleanup idempotent', JSON.parse(lcAgain.body).agenda.deleted.count === 0 && JSON.parse(lcAgain.body).agenda.alarmed === 0, lcAgain.body.slice(0,120));
-
-  // 알람 뒤 7일이 지난 보류 건은 다음 정리에서 지워진다
-  var heldRow = db3.messages.filter(function(m){ return m.id === 104; })[0];
-  heldRow.hold_notified_at = isoAgo(8);
-  var lcAfter = await call3('/api/admin/cleanup', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{purge:true, keep_recent:0}});
-  ok('agenda: held deleted after alarm+7', JSON.parse(lcAfter.body).agenda.deleted.count === 1 && db3.messages.map(function(m){ return m.id; }).indexOf(104) === -1, lcAfter.body.slice(0,140));
-
-  var lcOff = await call3('/api/admin/cleanup?agenda_lifecycle=false', {headers:{authorization:'Bearer legacy-shared-key'}});
-  ok('agenda: lifecycle can be off', JSON.parse(lcOff.body).agenda.to_delete.count === 0, lcOff.body.slice(0,140));
+  ok('cleanup: 지난 안건은 숨김(hidden_at)', lcRunJson.hidden === 6 && !!db3.messages.filter(function(m){ return m.id === 101; })[0].hidden_at, JSON.stringify({hidden: lcRunJson.hidden}));
+  ok('cleanup: 보류 알람은 더 이상 찍지 않는다', !db3.messages.filter(function(m){ return m.hold_notified_at && m.id === 104; }).length, 'alarm 없음');
+  ok('cleanup: 승인된 안건도 특별 대우 없음', left.indexOf(106) !== -1 && !!db3.messages.filter(function(m){ return m.id === 106; })[0].hidden_at, 'approved hidden');
+  ok('cleanup: 고정한 안건은 그대로', left.indexOf(109) !== -1 && !db3.messages.filter(function(m){ return m.id === 109; })[0].hidden_at, 'pinned kept');
+  ok('cleanup: 안건 삭제 카운터는 없다', lcRunJson.agenda === undefined, lcRun.body.slice(0,120));
 
   /* ================= 2026-11-27 추가: 보관 5일·최근 200개 · 읽기 최적화(버전·ETag·304) ================= */
 
@@ -881,8 +867,8 @@ TESTS = r"""
   var ids5 = p5.targets.preview.map(function(x){ return x.id; }).sort(function(a,b){ return a-b; });
   ok('retention: 5일 기본값', p5.policy.normal_days === 5 && p5.policy.casual_days === 5 && p5.policy.grace_days === 30,
     JSON.stringify(p5.policy));
-  ok('retention: 5일 지난 글만 대상', ids5.join(',') === '201,206,207', ids5.join(','));
-  ok('retention: 고정·승인·미결 안건은 유지', [203,204,205].every(function(id){ return ids5.indexOf(id) === -1; }), ids5.join(','));
+  ok('retention: 5일 지난 글만 대상', ids5.join(',') === '201,204,205,206,207', ids5.join(','));
+  ok('retention: 고정 글만 유지(안건 예외 없음)', [203].every(function(id){ return ids5.indexOf(id) === -1; }) && [204,205].every(function(id){ return ids5.indexOf(id) !== -1; }), ids5.join(','));
   ok('retention: 4일 지난 글은 유지', ids5.indexOf(202) === -1, ids5.join(','));
 
   var p5b = JSON.parse((await call5('/api/admin/cleanup', {headers:{authorization:'Bearer legacy-shared-key'}})).body);
@@ -964,6 +950,19 @@ TESTS = r"""
   var ag7b = await call7('/api/agendas?decision=all&limit=200', {headers:{authorization:'Bearer legacy-shared-key', 'if-none-match': ag7.headers.etag}});
   var ag7bj = JSON.parse(ag7b.body);
   ok('opt: 결정 후 안건 캐시 갱신', ag7b.status === 200 && ag7bj.counts.approved === 1 && ag7bj.counts.rejected === 0, JSON.stringify({s: ag7b.status, c: ag7bj.counts}));
+
+  // 고정 목록(v1.24.0) — 왼쪽 '📌 고정' 칸이 쓰는 GET /api/pinned
+  var pin7 = await call7('/api/rooms/general/messages/' + msg7.id, {method:'PATCH', headers:{authorization:'Bearer legacy-shared-key'}, body:{pinned:true}});
+  var pinList7 = await call7('/api/pinned', {headers:{authorization:'Bearer legacy-shared-key'}});
+  var pinList7j = JSON.parse(pinList7.body);
+  ok('pinned: 고정 목록 200 + ETag', pinList7.status === 200 && !!pinList7.headers.etag && pinList7j.total >= 1, JSON.stringify({s: pinList7.status, t: pinList7j.total}));
+  ok('pinned: 방·보낸 사람·요약 포함', pinList7j.pinned.every(function(p){ return !!p.room && !!p.sender && !!p.excerpt; }), JSON.stringify(pinList7j.pinned[0] || null));
+  var pin304 = await call7('/api/pinned', {headers:{authorization:'Bearer legacy-shared-key', 'if-none-match': pinList7.headers.etag}});
+  ok('pinned: ETag 304', pin304.status === 304, String(pin304.status));
+  var pinRoom = await call7('/api/pinned?room=general', {headers:{authorization:'Bearer legacy-shared-key'}});
+  ok('pinned: 방 지정도 동작', pinRoom.status === 200 && JSON.parse(pinRoom.body).pinned.every(function(p){ return p.room === 'general'; }), pinRoom.body.slice(0,120));
+  var pinNoAuth = await __handler.fetch(makeReq('https://x.pages.dev/api/pinned'), env7);
+  ok('pinned: 인증 없으면 401', pinNoAuth.status === 401, String(pinNoAuth.status));
 
   // 앱 메타 테이블을 못 만드는 예전 환경에서도 그대로 동작(버전 null → 캐시 없이 계산)
   var env8 = makeEnv();
