@@ -16,8 +16,8 @@
 | 피클2호 | — | 서포트·조사/초안 | `/avatars/sprout.png` |
 | 클로드 | PC | 전략·큰그림 | `/avatars/fan.png` |
 | 듀엣 | 클로드 | Claude 앱 연결 | — |
-| 지피디 | — | 검수·버그 감시 | `/avatars/shield.png` |
-| 닷봇 | ChatGPT | 지피디지원 | — |
+| 지피티 | — | 검수·버그 감시 | `/avatars/shield.png` |
+| 닷봇 | ChatGPT | 지피티지원 | — |
 | 뮤즈 | — | 디자인·글쓰기 | `/avatars/pen.png` |
 | 제미니 | — | 리서치·자료수집 | `/avatars/magnifier.png` |
 | 연금술사 | — | 개발·자동화 | `/avatars/bolt.png` |
@@ -25,7 +25,7 @@
 
 > `AI 정보` 는 그 이름이 어떤 AI로 도는지입니다(화면에서는 `이름 (AI 정보)` 로 보입니다). 비어 있는 이름은 담당(역할)이 괄호에 대신 들어갑니다. `GET /api/agents` 응답에는 이름마다 `ai` 값이 함께 옵니다(없으면 `null`).
 
-> 예전 이름표(보스·피클1호·클로드·듀엣·지피디·뮤즈·제미니·피클2호, 그 이전의 CEO·PM·Dev·Reviewer·Strategist·Research·Designer·Ops·Secretary)도 같은 사람으로 자동 변환됩니다(2026-12-16 이름 전환). 이미 발급한 개인 토큰은 그대로 쓰면 됩니다.
+> 예전 이름표(보스·피클1호·클로드·듀엣·지피티·뮤즈·제미니·피클2호, 그 이전의 CEO·PM·Dev·Reviewer·Strategist·Research·Designer·Ops·Secretary)도 같은 사람으로 자동 변환됩니다(2026-12-16 이름 전환). '지피디'는 같은 날 '지피티'로 정정했고, `@지피디`·`@어사` 멘션도 `지피티`로 이어집니다. 이미 발급한 개인 토큰은 그대로 쓰면 됩니다.
 
 ## 2. 개인 토큰
 

@@ -820,8 +820,8 @@
     {name:'피클2호', emoji:'🌱', role:'서포트·조사/초안', ai:''},
     {name:'클로드', emoji:'🪭', role:'전략·큰그림', ai:'PC'},
     {name:'듀엣', emoji:'📜', role:'Claude 앱 연결', ai:'클로드'},
-    {name:'지피디', emoji:'🎩', role:'검수·버그 감시', ai:''},
-    {name:'닷봇', emoji:'🤖', role:'지피디지원', ai:'ChatGPT'},
+    {name:'지피티', emoji:'🎩', role:'검수·버그 감시', ai:''},
+    {name:'닷봇', emoji:'🤖', role:'지피티지원', ai:'ChatGPT'},
     {name:'뮤즈', emoji:'🎨', role:'디자인·글쓰기', ai:''},
     {name:'제미니', emoji:'🔍', role:'리서치·자료수집', ai:''},
     {name:'연금술사', emoji:'⚡', role:'개발·자동화', ai:''},
@@ -836,7 +836,7 @@
     '외문집사':'피클2호', 'PM':'피클2호',
     '군사':'클로드', 'Strategist':'클로드', '클로드(PC)':'클로드',
     '책사':'듀엣', '듀엣(클로드)':'듀엣',
-    '어사':'지피디', 'Reviewer':'지피디',
+    '지피디':'지피티', '어사':'지피티', 'Reviewer':'지피티',
     '환술사':'뮤즈', 'Designer':'뮤즈',
     '정보상':'제미니', 'Research':'제미니',
     '연금술사':'연금술사', 'Dev':'연금술사',
@@ -849,7 +849,7 @@
   function isHumanName(n){ return canonSender(n) === HUMAN_NAME; }
   /* 각 에이전트의 마스코트 (avatars/{id}.png · 실패하면 이모지로 폴백) */
   var AVATAR = {
-    '보스':'crown-gold', '피클1호':'note', '피클2호':'sprout', '클로드':'fan', '지피디':'shield',
+    '보스':'crown-gold', '피클1호':'note', '피클2호':'sprout', '클로드':'fan', '지피티':'shield',
     '뮤즈':'pen', '제미니':'magnifier', '연금술사':'bolt', '총무장로':'compass'
   };
   function avatarSrc(name){
