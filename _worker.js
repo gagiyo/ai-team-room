@@ -130,6 +130,11 @@
  *  - v1.19.1 PC 팝업 크기 조절: 왼쪽 가장자리·아래·왼쪽 아래 모서리를 끌어서(320~화면, 360~화면 높이), 브라우저에 기억.
  *    손잡이를 두 번 누르면 기본 크기. 화면만 바뀌었다.
  *
+ * 2026-12-16 개발 방 성공 태그 + 프로젝트 이름 변경 (보스 12-16 21:49, v1.27.0)
+ *  - 화면: 프로젝트 '브랜드커넥트' → '네이버 자동화'. 예전 이름·저장된 필터·예전 이름의 기록도 새 이름으로 본다(별칭).
+ *  - 화면: 개발 방에서 프로젝트 이름을 누르면 아래에 '성공 태그' 메뉴 — 글 번호 + 짧은 제목(10자 이내)을 몇 개든 기록, 누르면 그 글로.
+ *  - 서버: project_milestones 표 + GET/POST /api/project-milestones, DELETE /api/project-milestones/:id (기록·삭제는 보스만).
+ *    GET 은 project-stages 와 같은 ETag·버전 캐시라 바뀐 게 없으면 304.
  * 2026-12-16 개발 방 프로젝트 구분 — 답글은 원글의 프로젝트를 따라간다 (보스 12-16, v1.26.1, 화면만)
  *  - 본문에 프로젝트 이름이 없으면 reply_to_id 원글(화면에 없으면 reply_to 미리보기)로 정한다. #769 가 '미분류'로 빠지던 문제.
  * 2026-12-16 무림방 1단계 개편 — 대시보드 기본 화면·고정글 UI 제거·정본 링크·개별소통 기본 탭 (보스 #744·#749·#38559, v1.26.0)
@@ -168,7 +173,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = '무림AI 컴퍼니';
-const SERVER_VERSION = '1.26.1'; // 2026-12-16 개발 방 프로젝트 구분: 답글은 원글의 프로젝트를 따라간다(보스, 화면만)
+const SERVER_VERSION = '1.27.0'; // 2026-12-16 개발 방: '브랜드커넥트' → '네이버 자동화' · 프로젝트별 성공 태그(보스)
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다. 2026-12-16 '보스' → '보스' (옛 이름은 ALIASES 로 이어진다).
 const HUMAN_NAME = '보스';
@@ -711,6 +716,15 @@ function ensureAuthTables(env) {
          stage text not null,
          set_by text,
          set_at text not null
+       )`,
+      // 프로젝트별 '성공 태그' — 잘 된 글 번호 + 짧은 제목(10자) (보스 12-16, v1.27.0)
+      `create table if not exists project_milestones (
+         id integer primary key autoincrement,
+         project text not null,
+         msg_id integer not null,
+         title text not null,
+         created_by text,
+         created_at text not null
        )`,
     ];
     for (const sql of stmts) {
@@ -3816,6 +3830,85 @@ async function handleApi(request, env, url) {
     }
     await bumpVersion(env);
     return json({ ok: true, name, stage: auto ? null : stage, set_at: auto ? null : now });
+  }
+
+  // GET /api/project-milestones — 프로젝트별 성공 태그(글 번호 + 짧은 제목) · POST 기록 · DELETE /:id 지우기(보스만)
+  //   2026-12-16 보스: 개발 방 프로젝트 이름을 누르면 아래에 메뉴가 나오고, 성공 태그 번호·짧은 제목(10자 이내)을 남긴다(v1.27.0).
+  if (parts[1] === 'project-milestones' && (parts.length === 2 || parts.length === 3)) {
+    await ensureAuthTables(env);
+    if (method === 'GET' && parts.length === 2) {
+      const nmMiles = await earlyNotModified(env, request, 'project-milestones');
+      if (nmMiles) return nmMiles;
+      const view = await cachedView(env, 'project-milestones', async () => {
+        try {
+          const r = await env.DB.prepare(
+            'select id, project, msg_id, title, created_by, created_at from project_milestones order by project, msg_id asc, id asc limit 500'
+          ).all();
+          return { ok: true, milestones: (r && r.results) || [] };
+        } catch (e) {
+          return { ok: true, milestones: [] };
+        }
+      });
+      return viewResponse(request, view.data, view.version, 'project-milestones');
+    }
+    if (!(method === 'POST' && parts.length === 2) && !(method === 'DELETE' && parts.length === 3)) {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { allow: 'GET, POST, DELETE, OPTIONS' });
+    }
+    if (!isSovereign(principal)) {
+      return json({ ok: false, error: 'forbidden', message: '성공 태그는 보스만 기록·삭제할 수 있습니다.' }, 403);
+    }
+    if (await overLimit(env, 'write:' + (principal.agent || clientIp(request)), 40, 60)) {
+      return json({ ok: false, error: 'rate_limited', message: '너무 자주 요청했습니다. 잠시 후 다시 시도하세요.' }, 429, { 'retry-after': '60' });
+    }
+    if (method === 'DELETE') {
+      const id = Number(parts[2]);
+      if (!Number.isInteger(id) || id <= 0) return json({ ok: false, error: 'invalid_request', message: '지울 번호가 올바르지 않습니다.' }, 400);
+      try {
+        await env.DB.prepare('delete from project_milestones where id = ?').bind(id).run();
+      } catch (e) {
+        return json({ ok: false, error: 'unavailable', message: '지우지 못했습니다.' }, 503);
+      }
+      await bumpVersion(env);
+      return json({ ok: true, id });
+    }
+    let body = {};
+    try {
+      body = (await request.json()) || {};
+    } catch (e) {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    const project = String(body.project == null ? '' : body.project).trim().slice(0, 60);
+    const msgId = Number(String(body.msg_id == null ? '' : body.msg_id).replace(/^#/, '').trim());
+    const title = String(body.title == null ? '' : body.title).replace(/\s+/g, ' ').trim();
+    if (!project) return json({ ok: false, error: 'invalid_request', message: '프로젝트 이름이 필요합니다.' }, 400);
+    if (!Number.isInteger(msgId) || msgId <= 0) {
+      return json({ ok: false, error: 'invalid_request', message: '성공 태그 번호(글 번호)를 숫자로 넣어 주세요.' }, 400);
+    }
+    if (!title) return json({ ok: false, error: 'invalid_request', message: '짧은 제목을 넣어 주세요.' }, 400);
+    if (Array.from(title).length > 10) {
+      return json({ ok: false, error: 'invalid_request', message: '짧은 제목은 10자 이내로 넣어 주세요.' }, 400);
+    }
+    let exists = null;
+    try {
+      exists = await env.DB.prepare('select id from messages where id = ?').bind(msgId).first();
+    } catch (e) {
+      exists = null;
+    }
+    if (!exists) return json({ ok: false, error: 'not_found', message: '#' + msgId + ' 글을 찾지 못했습니다.' }, 404);
+    const now = new Date().toISOString();
+    let id = null;
+    try {
+      const r = await env.DB.prepare(
+        'insert into project_milestones (project, msg_id, title, created_by, created_at) values (?, ?, ?, ?, ?)'
+      )
+        .bind(project, msgId, title, approverName(principal), now)
+        .run();
+      id = r && r.meta ? r.meta.last_row_id : null;
+    } catch (e) {
+      return json({ ok: false, error: 'unavailable', message: '기록하지 못했습니다.' }, 503);
+    }
+    await bumpVersion(env);
+    return json({ ok: true, milestone: { id, project, msg_id: msgId, title, created_by: approverName(principal), created_at: now } }, 201);
   }
 
   // GET /api/usage — 최근 AI 사용량 스냅숏 · POST /api/usage — 보스 PC 스크립트가 올림(보스 키만)

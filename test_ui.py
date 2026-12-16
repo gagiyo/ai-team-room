@@ -110,7 +110,7 @@ ok('dedupe: 원본 목록 불변', src.length === 2 && dst.length === 2 && src !
 
 // ---------------- 프로젝트 목록 · 분류 ----------------
 ok('project: 설정 순서 그대로 5개',
-   JSON.stringify(projectNames()) === JSON.stringify(['무림AI 컴퍼니','사이즈핏','스크랩박스','브랜드커넥트','호스텔']),
+   JSON.stringify(projectNames()) === JSON.stringify(['무림AI 컴퍼니','사이즈핏','스크랩박스','네이버 자동화','호스텔']),
    JSON.stringify(projectNames()));
 // v1.11.1 — 묶음은 3개 그대로 두고 소속만 옮겼다(빈 묶음은 화면에서 건너뛴다)
 ok('project: 분류 묶음 3개 유지',
@@ -118,7 +118,7 @@ ok('project: 분류 묶음 3개 유지',
    JSON.stringify(PROJECTS.map(function(g){ return g.grp; })));
 ok('project: 사이즈핏·스크랩박스는 완료·수정 중',
    JSON.stringify(PROJECTS[0].names) === JSON.stringify(['무림AI 컴퍼니','사이즈핏','스크랩박스']) &&
-   JSON.stringify(PROJECTS[1].names) === JSON.stringify(['브랜드커넥트']) &&
+   JSON.stringify(PROJECTS[1].names) === JSON.stringify(['네이버 자동화']) &&
    JSON.stringify(PROJECTS[2].names) === JSON.stringify(['호스텔']),
    JSON.stringify(PROJECTS));
 ok('project: 이름이 글에 있으면 그 프로젝트', projectOf({content:'사이즈핏 배포 끝났습니다'}) === '사이즈핏', projectOf({content:'사이즈핏 배포 끝났습니다'}));
@@ -138,7 +138,7 @@ var counts = projectCounts([
   {id:5, content:'브랜드커넥트 기획'}
 ]);
 ok('project: 건수 집계(삭제 글 제외)',
-   counts.all === 4 && counts['사이즈핏'] === 2 && counts['브랜드커넥트'] === 1 && counts.none === 1,
+   counts.all === 4 && counts['사이즈핏'] === 2 && counts['네이버 자동화'] === 1 && counts.none === 1,
    JSON.stringify(counts));
 // 이름 한 줄만 더하면 바로 반영되는 구조인지
 PROJECTS.push({grp:'예정', names:['테스트프로젝트']});

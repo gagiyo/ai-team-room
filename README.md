@@ -354,7 +354,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$BASE/api/rooms/general/agendas"
 var PROJECTS = [
   {grp:'완료·수정 중', names:['무림AI방']},
   {grp:'진행 중', names:['사이즈핏','스크랩박스']},
-  {grp:'예정', names:['브랜드커넥트']}
+  {grp:'예정', names:['네이버 자동화']}
 ];
 ```
 

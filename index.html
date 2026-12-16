@@ -141,6 +141,25 @@
   .projrow .ptag.hand{color:#ff9f43;background:rgba(255,159,67,.14)}
   .pmore{position:absolute;right:2px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:#8f9bb0;font-size:12px;line-height:1;padding:3px 4px;border-radius:5px;cursor:pointer}
   .pmore:hover,.pmore[aria-expanded="true"]{background:#333b4a;color:#fff}
+  /* 성공 태그 (v1.27.0) — 고른 프로젝트 아래에 펼쳐지는 메뉴 */
+  .pmiles{margin:2px 0 6px 16px;padding:4px 6px 6px;border-left:2px solid var(--room);background:rgba(255,255,255,.03);border-radius:0 8px 8px 0}
+  .pmh{font-size:10.5px;color:#a9b4c6;font-weight:700;padding:1px 0 3px;display:flex;align-items:center;gap:5px}
+  .pmn{font-size:9.5px;color:#0f141b;background:var(--room);border-radius:8px;padding:0 5px;font-weight:700}
+  .pmempty{font-size:10.5px;color:#6f7b90;padding:2px 0 4px}
+  .pmitem{display:flex;align-items:center;gap:2px}
+  .pmgo{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;border:0;background:transparent;color:#dfe8f6;font-size:11.5px;padding:3px 4px;border-radius:6px;cursor:pointer;text-align:left}
+  .pmgo:hover{background:var(--panel2);color:#fff}
+  .pmid{flex:0 0 auto;font-variant-numeric:tabular-nums;color:var(--room);font-weight:700;font-size:11px}
+  .pmt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pmdel{flex:0 0 auto;border:0;background:transparent;color:#6f7b90;font-size:13px;line-height:1;padding:2px 5px;border-radius:5px;cursor:pointer}
+  .pmdel:hover{background:#3a2430;color:#ff8a8a}
+  .pmform{display:flex;gap:3px;margin-top:4px}
+  .pmform input{min-width:0;background:#11161e;border:1px solid #3a4354;border-radius:6px;color:#fff;font-size:11px;padding:3px 5px}
+  .pmform .pmnum{flex:0 0 52px}
+  .pmform .pmtitle{flex:1 1 auto}
+  .pmform input:focus{outline:none;border-color:var(--room)}
+  .pmadd{flex:0 0 auto;border:0;background:var(--room);color:#0f141b;font-weight:700;border-radius:6px;padding:0 8px;cursor:pointer}
+  .pmadd:disabled{opacity:.5}
   .pmenu{position:fixed;z-index:60;background:#1d232e;border:1px solid #3a4354;border-radius:10px;padding:5px;width:178px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
   .pmenu[hidden]{display:none}
   .pmenu .ph{font-size:10.5px;color:#8f9bb0;padding:3px 7px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -762,7 +781,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.26.1</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.27.0</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -1026,7 +1045,7 @@
      보스가 ⋯ 메뉴로 직접 고친 값은 서버 project_stages 에 저장된다. */
   var PROJECTS = [
     {grp:'완료·수정 중', names:['무림AI 컴퍼니','사이즈핏','스크랩박스']},
-    {grp:'진행 중', names:['브랜드커넥트']},
+    {grp:'진행 중', names:['네이버 자동화']},
     {grp:'예정', names:['호스텔']}
   ];
   /* 같은 프로젝트를 다른 이름으로 쓴 글도 걸리게 하는 별칭(선택) — 없으면 프로젝트 이름만 본다 */
@@ -1034,7 +1053,8 @@
     '무림AI 컴퍼니':['ai-team-room','ai team room','무림AI방','무림AI 방','무림방'],
     '사이즈핏':['size-fit','sizefit'],
     '스크랩박스':['scrap-box','scrapbox'],
-    '브랜드커넥트':['brand-connect','brandconnect'],
+    /* 2026-12-16 보스: '브랜드커넥트' → '네이버 자동화'로 이름 변경 — 예전 이름으로 쓴 글도 계속 이 프로젝트로 본다 */
+    '네이버 자동화':['브랜드커넥트','브랜드 커넥트','brand-connect','brandconnect','naver_brandconnect','네이버자동화'],
     '호스텔':['hostel','게스트하우스','외국인관광 도시민박']
   };
   var PROJECT_ROOM = 'dev';           // 프로젝트 목록이 붙는 방(개발)
@@ -1088,8 +1108,13 @@
     senderFilter: '', // 멤버 패널에서 고른 작업자 — 그 사람 글만
     /* 프로젝트 필터 — 'all' · 'none'(미분류) · 프로젝트명. 개발 방에서만 적용된다 */
     projectFilter: (function(){
-      try { return localStorage.getItem(PROJECT_KEY) || PROJECT_ALL; } catch(e){ return PROJECT_ALL; }
+      try {
+        var saved = localStorage.getItem(PROJECT_KEY) || PROJECT_ALL;
+        return saved === '브랜드커넥트' ? '네이버 자동화' : saved; // 2026-12-16 이름 변경 전에 고른 필터
+      } catch(e){ return PROJECT_ALL; }
     })(),
+    /* 프로젝트별 성공 태그 — 이름 → [{id, msg_id, title, created_at}] (서버 project_milestones · v1.27.0) */
+    milestones: {},
     activeMsg: 0,
     /* 방을 바꾸거나 처음 그린 직후의 스크롤 이벤트로 '이전 대화'를 잘못 불러오지 않게 */
     suppressOlder: 0,
@@ -1601,10 +1626,90 @@
       html += '<div class="projgrp">' + esc(stage) + '</div>';
       list.forEach(function(it){
         html += row(it.name, it.name, '◇', it.name + ' — ' + it.info.stage + ' · ' + it.info.why + ' (누르면 이 프로젝트 이야기만 보기)', it.info);
+        if (inDev && cur === it.name) html += milestonesHtml(it.name);
       });
     });
     return html + '</div>';
   }
+  /* ---------- 성공 태그 (2026-12-16 보스, v1.27.0) ----------
+     개발 방에서 프로젝트 이름을 누르면 그 아래에 메뉴가 펼쳐진다: 성공 태그(글 번호) + 짧은 제목(10자 이내).
+     몇 개든 계속 추가할 수 있고(보스), 누르면 그 글로 이동한다. 보기는 모두, 기록·삭제는 보스만. */
+  var MILESTONE_TITLE_MAX = 10;
+  function loadProjectMilestones(){
+    return api('/api/project-milestones', {etag:true}).then(function(d){
+      if (!d || d.not_modified) return;
+      var map = {};
+      (d.milestones || []).forEach(function(r){
+        if (!r || !r.project) return;
+        var name = r.project === '브랜드커넥트' ? '네이버 자동화' : r.project;
+        (map[name] = map[name] || []).push(r);
+      });
+      state.milestones = map;
+      if (devOpen() && state.room === PROJECT_ROOM && state.projectFilter && state.projectFilter !== PROJECT_ALL) renderRooms();
+    }).catch(function(){});
+  }
+  function milestonesHtml(name){
+    var list = (state.milestones && state.milestones[name]) || [];
+    var html = '<div class="pmiles" data-miles="' + esc(name) + '" role="group" aria-label="' + esc(name) + ' 성공 태그">' +
+      '<div class="pmh">🏁 성공 태그 ' + (list.length ? '<span class="pmn">' + list.length + '</span>' : '') + '</div>';
+    if (!list.length) html += '<div class="pmempty">아직 기록 없음</div>';
+    list.forEach(function(m){
+      html += '<div class="pmitem">' +
+        '<button type="button" class="pmgo" data-mile-msg="' + Number(m.msg_id) + '" title="#' + Number(m.msg_id) + ' 글로 이동 · ' + esc(kstFull(m.created_at)) + ' 기록">' +
+        '<span class="pmid">#' + Number(m.msg_id) + '</span><span class="pmt">' + esc(m.title) + '</span></button>' +
+        (state.canApprove ? '<button type="button" class="pmdel" data-mile-del="' + Number(m.id) + '" title="이 성공 태그 지우기" aria-label="지우기">×</button>' : '') +
+        '</div>';
+    });
+    if (state.canApprove){
+      html += '<form class="pmform" data-mile-form="' + esc(name) + '" autocomplete="off">' +
+        '<input class="pmnum" name="msg" inputmode="numeric" placeholder="#번호" aria-label="성공 태그 번호(글 번호)" required>' +
+        '<input class="pmtitle" name="title" maxlength="' + MILESTONE_TITLE_MAX + '" placeholder="제목(10자)" aria-label="짧은 제목(10자 이내)" required>' +
+        '<button type="submit" class="pmadd" title="성공 태그 추가">＋</button>' +
+        '</form>';
+    }
+    return html + '</div>';
+  }
+  function addMilestone(name, form){
+    var num = String(form.elements.msg.value || '').replace(/^#/, '').trim();
+    var title = String(form.elements.title.value || '').replace(/\s+/g, ' ').trim();
+    if (!/^[0-9]+$/.test(num)){ setStatus(false, '성공 태그 번호는 글 번호(숫자)로 넣어 주세요'); return; }
+    if (!title){ setStatus(false, '짧은 제목을 넣어 주세요'); return; }
+    if (Array.from(title).length > MILESTONE_TITLE_MAX){ setStatus(false, '짧은 제목은 10자 이내입니다'); return; }
+    var btn = form.querySelector('.pmadd');
+    if (btn) btn.disabled = true;
+    api('/api/project-milestones', {method: 'POST', body: JSON.stringify({project: name, msg_id: Number(num), title: title})}).then(function(d){
+      var m = d && d.milestone;
+      if (m){
+        var list = (state.milestones[name] = state.milestones[name] || []);
+        list.push(m);
+        list.sort(function(a, b){ return a.msg_id - b.msg_id || a.id - b.id; }); // 오래된 것부터 차례로
+      }
+      try { form.reset(); } catch(e){}
+      renderRooms();
+      setStatus(true, '「' + name + '」 성공 태그 #' + num + ' ' + title + ' 기록');
+      var again = elRoomList && elRoomList.querySelector('.pmform .pmnum');
+      if (again) again.focus(); // 이어서 더 넣을 수 있게
+      loadProjectMilestones();
+    }).catch(function(err){
+      if (btn) btn.disabled = false;
+      setStatus(false, (err && err.message) || '성공 태그를 기록하지 못했습니다');
+    });
+  }
+  function deleteMilestone(id){
+    if (!id) return;
+    var found = null, owner = '';
+    Object.keys(state.milestones || {}).forEach(function(name){
+      (state.milestones[name] || []).forEach(function(m){ if (Number(m.id) === id){ found = m; owner = name; } });
+    });
+    if (!window.confirm((found ? ('#' + found.msg_id + ' ' + found.title) : '이 성공 태그') + ' 을(를) 지울까요?')) return;
+    api('/api/project-milestones/' + id, {method: 'DELETE'}).then(function(){
+      if (owner) state.milestones[owner] = (state.milestones[owner] || []).filter(function(m){ return Number(m.id) !== id; });
+      renderRooms();
+      setStatus(true, '성공 태그를 지웠습니다');
+      loadProjectMilestones();
+    }).catch(function(err){ setStatus(false, (err && err.message) || '지우지 못했습니다'); });
+  }
+
   /* ⋯ 메뉴 — 단계 고르기 · 자동으로 되돌리기 (보스만) */
   var elProjMenu = null;
   function closeProjMenu(){
@@ -2303,7 +2408,27 @@
       // '개발' 방 아래 프로젝트 목록 — 개발을 누르면 열리고, 열린 채로 다시 누르면 접힌다
       if (r.slug === PROJECT_ROOM && devOpen()) html += projectsHtml();
     });
+    // 성공 태그 입력 중이면(30초마다 목록을 다시 그려도) 적던 값·커서를 지킨다 (v1.27.0)
+    var keepMile = null;
+    var oldForm = elRoomList.querySelector('.pmform');
+    if (oldForm){
+      var act = document.activeElement;
+      keepMile = {
+        name: oldForm.getAttribute('data-mile-form'),
+        msg: oldForm.elements.msg.value,
+        title: oldForm.elements.title.value,
+        focus: act && oldForm.contains(act) ? act.name : ''
+      };
+    }
     elRoomList.innerHTML = html;
+    if (keepMile && (keepMile.msg || keepMile.title || keepMile.focus)){
+      var newForm = elRoomList.querySelector('.pmform');
+      if (newForm && newForm.getAttribute('data-mile-form') === keepMile.name){
+        newForm.elements.msg.value = keepMile.msg;
+        newForm.elements.title.value = keepMile.title;
+        if (keepMile.focus && newForm.elements[keepMile.focus]) newForm.elements[keepMile.focus].focus();
+      }
+    }
     renderRoomBar();
     Array.prototype.forEach.call(elRoomList.querySelectorAll('.room'), function(btn){
       btn.addEventListener('click', function(){
@@ -2320,6 +2445,25 @@
     Array.prototype.forEach.call(elRoomList.querySelectorAll('[data-project]'), function(btn){
       btn.addEventListener('click', function(){
         setProjectFilter(btn.getAttribute('data-project'));
+      });
+    });
+    // 성공 태그 — 누르면 그 글로 · × 지우기 · ＋ 추가(몇 개든)
+    Array.prototype.forEach.call(elRoomList.querySelectorAll('[data-mile-msg]'), function(btn){
+      btn.addEventListener('click', function(){
+        var id = Number(btn.getAttribute('data-mile-msg'));
+        if (id) openAgenda(PROJECT_ROOM, id);
+      });
+    });
+    Array.prototype.forEach.call(elRoomList.querySelectorAll('[data-mile-del]'), function(btn){
+      btn.addEventListener('click', function(e){
+        e.stopPropagation();
+        deleteMilestone(Number(btn.getAttribute('data-mile-del')));
+      });
+    });
+    Array.prototype.forEach.call(elRoomList.querySelectorAll('[data-mile-form]'), function(form){
+      form.addEventListener('submit', function(e){
+        e.preventDefault();
+        addMilestone(form.getAttribute('data-mile-form'), form);
       });
     });
     Array.prototype.forEach.call(elRoomList.querySelectorAll('[data-pmore]'), function(btn){
@@ -3059,6 +3203,7 @@
   }
   /* 고정글 목록을 걷어낸 자리 — 개발 방 프로젝트 단계만 계속 불러온다 */
   function loadSideExtras(){
+    loadProjectMilestones();
     return loadProjectStages();
   }
   (function(){
