@@ -130,6 +130,10 @@
  *  - v1.19.1 PC 팝업 크기 조절: 왼쪽 가장자리·아래·왼쪽 아래 모서리를 끌어서(320~화면, 360~화면 높이), 브라우저에 기억.
  *    손잡이를 두 번 누르면 기본 크기. 화면만 바뀌었다.
  *
+ * 2026-12-16 글 응답의 옛 결정 상태 값 제거 (보스 #742·#743, 클로드 #740·#751, v1.26.0)
+ *  - 방 글 응답(목록·MCP·보내기 결과)에서 decision·lifecycle·deadline_at·days_left·hold_alarm_at·alarm_due 를 뺐다.
+ *  - agenda·approved·rejected·held·discarded 참/거짓은 그대로 — PC 관제 자동 답글 안전 조건이 읽는다.
+ *  - 호환용 /api/agendas 는 옛 값 그대로.
  * 2026-12-16 멤버 이름 정정 — 지피디 → 지피티 (보스 결정, v1.25.0)
  *  - 화면 이름표·멤버 목록·안내문(/skill.md·/api/docs)·아카이브 제목의 '지피디'를 '지피티'로 바꾼다.
  *  - '지피디'·'어사'·'Reviewer' 는 ALIASES 로 '지피티'에 그대로 이어진다(D1 과거 글·발급된 개인 토큰·
@@ -159,7 +163,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = '무림AI 컴퍼니';
-const SERVER_VERSION = '1.25.0'; // 2026-12-16 멤버 이름 정정 지피디 → 지피티(옛 이름은 ALIASES 로 호환)
+const SERVER_VERSION = '1.26.0'; // 2026-12-16 글 응답에서 폐지된 결정 상태 값(decision·lifecycle·기한) 제거(보스 #742·#743)
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다. 2026-12-16 '보스' → '보스' (옛 이름은 ALIASES 로 이어진다).
 const HUMAN_NAME = '보스';
@@ -889,7 +893,7 @@ function retentionOf(row) {
   return { pinned, kind, days, expiresAt };
 }
 
-function decorate(row) {
+function decorate(row, legacyAgenda) {
   const m = meta(row.sender, row.created_at);
   const out = {
     id: row.id,
@@ -917,7 +921,11 @@ function decorate(row) {
   if (m.legacy) out.legacy_from = String(row.sender).trim();
   // 안건 · 보스 결정 — 승인/미승인/보류는 보스만 바꿀 수 있고, 모든 참여자가 이 값으로 상태를 읽는다.
   out.agenda = agendaOf(row);
-  out.decision = out.agenda ? decisionOf(row) : null;
+  // 2026-12-16 승인 규칙 폐지(v1.24.0) 뒤로는 decision·lifecycle·deadline_at 같은 '결정 상태' 값을 글 응답에 싣지 않는다(v1.26.0).
+  // 미승인 안건이 'rejected · 7일 뒤 삭제'로 읽혀 AI·관제가 오해했다(#740). 실제 7일 삭제는 v1.24.0 에서 이미 없어졌다.
+  // agenda·approved·rejected·held·discarded 참/거짓 값은 남긴다 — PC 관제가 자동 답글을 거르는 안전 조건으로 쓴다
+  // (collaboration_policy.py owner_reply_decision·eosa_routine_call). 호환용 /api/agendas 만 legacyAgenda 로 옛 값을 받는다.
+  if (legacyAgenda) out.decision = out.agenda ? decisionOf(row) : null;
   out.approved = !!row.approved_at;
   out.approved_at = row.approved_at || null;
   out.approved_by = row.approved_at ? canonical(row.approved_by || HUMAN_NAME) : null;
@@ -932,7 +940,7 @@ function decorate(row) {
   out.discarded = !!row.discarded_at;
   out.discarded_at = row.discarded_at || null;
   out.discarded_by = row.discarded_at ? canonical(row.discarded_by || HUMAN_NAME) : null;
-  if (out.agenda) {
+  if (legacyAgenda && out.agenda) {
     const life = agendaLifecycle(row, out.decision);
     out.lifecycle = life;
     out.deadline_at = life.deadline_at || null;
@@ -1919,7 +1927,7 @@ async function listAgendas(env, options) {
   for (const row of rowsAll) {
     if (!byId.has(row.id)) byId.set(row.id, row);
   }
-  const all = [...byId.values()].map(decorate).filter((m) => m.agenda && !m.deleted);
+  const all = [...byId.values()].map((r) => decorate(r, true)).filter((m) => m.agenda && !m.deleted);
   // 급한 순서: 보류 알람 도래 → 보류(기한 임박) → 미승인(기한 임박) → 승인(최신)
   const bucket = (m) => {
     if (m.decision === 'held') return m.alarm_due || m.lifecycle.stage === 'hold_alarm' ? 0 : 1;
