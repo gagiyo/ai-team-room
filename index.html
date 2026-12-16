@@ -603,6 +603,89 @@
   #sendBtn:disabled{opacity:.5;cursor:default}
   .hint{font-size:11px;color:#96a2b5;margin:6px 2px 0;display:flex;gap:8px;flex-wrap:wrap}
 
+  /* ---------- 화면 전환 막대(대시보드 | 방 채팅) + 정책 정본 링크 (v1.26.0) ---------- */
+  .viewbar{
+    display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+    padding:7px 16px;border-bottom:1px solid var(--line);background:#20252f;
+  }
+  .vtab{
+    display:inline-flex;align-items:center;gap:5px;background:#2a3140;border:1px solid #394252;
+    border-radius:10px;padding:4px 12px;font-size:12.5px;font-weight:700;color:#b9c4d4;white-space:nowrap;
+  }
+  .vtab:hover{border-color:#4a5468;color:#fff}
+  .vtab.on{background:var(--accent-dim);border-color:#7a3a51;color:#fff}
+  .canonlink{
+    display:inline-flex;align-items:center;gap:5px;background:#232b3a;border:1px solid #3a4f7a;
+    border-radius:10px;padding:4px 11px;font-size:12.5px;font-weight:700;color:#cfe2ff;
+    text-decoration:none;white-space:nowrap;
+  }
+  .canonlink:hover{background:#2b3448;border-color:#5a7bb8;color:#fff}
+  .viewbar .canonlink{margin-left:auto}
+  body.view-dashboard .chat-only{display:none !important}
+
+  /* ---------- 대시보드(읽기 전용) — 첫 진입 기본 화면 ---------- */
+  .dashview{flex:1;min-height:0;overflow-y:auto;padding:18px 20px 34px}
+  .dashview[hidden]{display:none}
+  .dashinner{max-width:1080px;margin:0 auto}
+  .dashhead{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .dashhead h2{margin:0;font-size:19px;font-weight:800;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ro-badge{font-size:11px;font-weight:700;color:#9ae6b4;border:1px solid #2f5c41;background:#1e3327;border-radius:999px;padding:1px 9px}
+  .dashsub{margin:5px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}
+  .dashact{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .dashrefresh{background:#2a3140;border:1px solid var(--line);border-radius:10px;color:var(--text);font-size:12.5px;font-weight:700;padding:5px 11px}
+  .dashrefresh:hover{border-color:#4a5468}
+  .dashstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:16px 0 4px}
+  .dstat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 13px;min-width:0}
+  .dstat b{display:block;font-size:20px;font-weight:800;color:#fff;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dstat span{font-size:11.5px;color:var(--muted)}
+  .dashgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;margin-top:16px}
+  .dashsec{margin-top:16px;min-width:0}
+  .dashgrid .dashsec{margin-top:0}
+  .dashsec h3{margin:0 0 8px;font-size:13.5px;font-weight:800;color:#dbe3ee;display:flex;align-items:baseline;gap:6px}
+  .dashsec h3 .dcount{font-size:11px;font-weight:400;color:var(--muted)}
+  .droomgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:9px}
+  .droom{display:flex;flex-direction:column;gap:5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 13px;min-width:0}
+  .droom:hover{border-color:#4a5468}
+  .droom .dn{font-size:15px;font-weight:800;color:#fff;display:flex;align-items:center;gap:6px}
+  .droom .dd{font-size:12px;color:var(--muted);line-height:1.45}
+  .droom .dm{font-size:11.5px;color:#b9c4d4}
+  .droom button{
+    margin-top:3px;align-self:flex-start;background:var(--accent-dim);border:1px solid #7a3a51;
+    border-radius:9px;color:#ffe0ea;font-size:12px;font-weight:700;padding:4px 10px;
+  }
+  .droom button:hover{background:#3a2331;color:#fff}
+  .dteam{display:flex;flex-direction:column;gap:5px}
+  .dtm{display:flex;align-items:center;gap:9px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-width:0}
+  .dav{flex:0 0 32px;width:32px;height:32px;border-radius:10px;position:relative;overflow:hidden;display:grid;place-items:center;background:#333b4a;font-size:15px;border:1px solid #3d4759}
+  .dav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .dtm .dinfo{min-width:0;flex:1}
+  .dtm .dnm{font-size:13px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dtm .dro{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dtm .dst{flex:0 0 auto;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 8px;border:1px solid var(--line);color:var(--muted)}
+  .dtm .dst.on{color:#9ae6b4;border-color:#2f5c41;background:#1e3327}
+  .drecent{display:flex;flex-direction:column;gap:5px}
+  .drc{
+    display:flex;align-items:flex-start;gap:9px;width:100%;text-align:left;
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 11px;color:var(--text);
+  }
+  .drc:hover{border-color:#4a5468;background:var(--panel2)}
+  .drc .drc-room{flex:0 0 auto;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 7px;color:#10131a;margin-top:1px}
+  .drc .drc-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+  .drc .drc-top{display:flex;align-items:baseline;gap:7px;min-width:0}
+  .drc .drc-top b{font-size:12.5px;color:#e6ebf2;white-space:nowrap}
+  .drc .drc-time{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .drc .drc-snip{font-size:12.5px;color:#cfd7e4;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .dempty{font-size:12.5px;color:var(--muted);padding:10px 4px}
+  .dashfoot{margin:18px 2px 0;font-size:11.5px;color:var(--muted);line-height:1.55}
+  @media (max-width:760px){
+    .viewbar{padding:6px 10px}
+    .viewbar .canonlink{margin-left:0}
+    .dashview{padding:12px 12px 28px}
+    .dashstats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .dashgrid{grid-template-columns:1fr}
+    .dashact{margin-left:0}
+  }
+
   /* ---------- gate ---------- */
   .gate{
     position:fixed;inset:0;background:radial-gradient(1200px 600px at 50% -10%,#33232e 0%,#1e232d 60%);
@@ -675,15 +758,11 @@
       </button>
       <div class="secbody" id="roomBody">
         <div class="rooms" id="roomList"><div class="label">방 목록</div></div>
-        <div class="agendas" id="pinnedBox">
-          <div class="aghead"><b>📌 고정</b><span class="agsum" id="pinnedSum"></span></div>
-          <div class="aglist" id="pinnedList"></div>
-        </div>
       </div>
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.24.0</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.26.0</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -708,13 +787,19 @@
       </div>
     </header>
 
-    <div class="roombar" id="roomBar" role="group" aria-label="회의실 바로가기">
+    <div class="viewbar" id="viewBar" role="tablist" aria-label="화면 전환">
+      <button type="button" class="vtab on" id="viewDashTab" data-view="dashboard" role="tab" aria-selected="true">📊 대시보드</button>
+      <button type="button" class="vtab" id="viewChatTab" data-view="chat" role="tab" aria-selected="false">💬 <span id="viewChatLabel">방 채팅</span></button>
+      <a class="canonlink" id="canonLink" href="https://github.com/gagiyo/murim-canon/blob/main/docs/MURIM_POLICY.md" target="_blank" rel="noopener noreferrer" title="정책 정본 (GitHub · gagiyo/murim-canon) — 새 창에서 엽니다">📜 정책 정본</a>
+    </div>
+
+    <div class="roombar chat-only" id="roomBar" role="group" aria-label="회의실 바로가기">
       <button type="button" class="rbtoggle" id="roomBarToggle" aria-expanded="true" title="회의실 바로가기 접기/펼치기"><span class="chev">▶</span> 회의실</button>
       <span class="rbcur" id="roomBarCur"></span>
       <div class="rbchips" id="roomBarChips"></div>
     </div>
 
-    <div class="filterbar" id="filterBar" role="group" aria-label="보기 필터">
+    <div class="filterbar chat-only" id="filterBar" role="group" aria-label="보기 필터">
       <span class="flabel">보기 필터</span>
       <button type="button" class="fchip on fsender" id="fSender" hidden title="이 작업자 글만 보는 중 — 눌러서 풀기">👤 <span id="fSenderName"></span>만 <span aria-hidden="true">✕</span></button>
       <button type="button" class="fchip on fsender" id="fProject" hidden title="이 프로젝트 글만 보는 중 — 눌러서 풀기">📁 <span id="fProjectName"></span>만 <span aria-hidden="true">✕</span></button>
@@ -724,7 +809,7 @@
       <button type="button" class="fchip" data-filter="report" aria-pressed="false">보고만<span class="fcnt" id="fCntReport"></span></button>
     </div>
 
-    <div class="msgwrap">
+    <div class="msgwrap chat-only">
       <div class="olderbar" id="olderBar" hidden>
         <button type="button" id="olderBtn">↑ 이전 대화 더 보기</button>
       </div>
@@ -732,7 +817,7 @@
       <button type="button" class="latestbtn" id="latestBtn" hidden aria-label="가장 최근 글 보기" title="가장 최근 글로 이동">↓ 최근 글<span class="lbcount" id="latestCount" hidden></span></button>
     </div>
 
-    <div class="composer">
+    <div class="composer chat-only">
       <div class="mention-pop" id="mentionPop" hidden role="listbox" aria-label="멘션할 참여자"></div>
       <div class="replybar" id="replyBar" hidden>
         <span>답글 →</span><b id="replyWho"></b><span id="replySnippet" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
@@ -752,8 +837,39 @@
         <textarea id="input" rows="1" placeholder="메시지를 입력하세요"></textarea>
         <button id="sendBtn">보내기</button>
       </div>
-      <div class="hint"><span>Enter 전송 · Shift+Enter 줄바꿈</span><span>@ 를 치면 참여자 목록</span><span>📌 고정한 글만 기간과 무관하게 남습니다</span></div>
+      <div class="hint"><span>Enter 전송 · Shift+Enter 줄바꿈</span><span>@ 를 치면 참여자 목록</span><span>일반 5일 보관 · 방마다 최근 200개</span></div>
     </div>
+
+    <section class="dashview" id="dashView" aria-label="무림AI 컴퍼니 대시보드 (읽기 전용)">
+      <div class="dashinner">
+        <div class="dashhead">
+          <div>
+            <h2>🏢 무림AI 컴퍼니 대시보드 <span class="ro-badge">읽기 전용</span></h2>
+            <p class="dashsub">회의실 현황과 팀 활동을 한눈에 봅니다. 글을 쓰거나 대화를 이어 가려면 위의 <b>방 채팅</b> 탭이나 왼쪽 회의실 목록을 누르세요.</p>
+          </div>
+          <div class="dashact">
+            <a class="canonlink" href="https://github.com/gagiyo/murim-canon/blob/main/docs/MURIM_POLICY.md" target="_blank" rel="noopener noreferrer" title="정책 정본 (GitHub · gagiyo/murim-canon) — 새 창에서 엽니다">📜 정책 정본 보기</a>
+            <button type="button" class="dashrefresh" id="dashRefresh" title="현황을 다시 불러옵니다">🔄 새로고침</button>
+          </div>
+        </div>
+        <div class="dashstats" id="dashStats"></div>
+        <div class="dashgrid">
+          <section class="dashsec">
+            <h3>회의실 <span class="dcount" id="dashRoomCount"></span></h3>
+            <div class="droomgrid" id="dashRooms"></div>
+          </section>
+          <section class="dashsec">
+            <h3>팀 활동 <span class="dcount" id="dashTeamCount"></span></h3>
+            <div class="dteam" id="dashTeam"></div>
+          </section>
+        </div>
+        <section class="dashsec">
+          <h3>최근 글 <span class="dcount" id="dashRecentCount"></span></h3>
+          <div class="drecent" id="dashRecent"></div>
+        </section>
+        <p class="dashfoot">읽기 전용 화면입니다 — 글 작성과 상태 변경은 방 채팅에서 합니다. 정책 정본은 GitHub <code>gagiyo/murim-canon</code>에 영구 보관됩니다.</p>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -776,8 +892,8 @@
     <button id="memberClose" aria-label="닫기">×</button>
   </header>
   <div class="ptabs" role="tablist" aria-label="멤버 보기 방식">
-    <button type="button" role="tab" data-ptab="posts">멤버 글</button>
     <button type="button" role="tab" data-ptab="dm">💬 개별 소통</button>
+    <button type="button" role="tab" data-ptab="posts">멤버 글</button>
   </div>
   <div class="plist" id="memberList"></div>
   <footer>마지막 활동 시각은 회의실 DB에 남은 실제 메시지 기록으로 계산합니다. 🔑 표시는 그 AI에 발급된 개인 접속 토큰이 살아 있다는 뜻이며, 접속 중(presence) 표시는 하지 않습니다.</footer>
@@ -957,7 +1073,12 @@
     etags: {},
     canApprove: false,
     projectStages: {}, // 보스가 직접 고친 프로젝트 단계 — 이름 → {stage, set_at, set_by}
-    pinned: [],
+    /* 화면 — 첫 진입 기본은 읽기 전용 대시보드(v1.26.0 · #744·#749 1단계), 방을 누르면 'chat' */
+    view: 'dashboard',
+    dashRecent: [],
+    dashByRoom: {},
+    dashAt: 0,
+    memberTab: null,
     agendaDraft: false,
     pendingScrollTo: 0,
     /* 왼쪽 프레임 아코디언 — 회의실 칸은 처음부터 펼쳐 둔다 */
@@ -985,7 +1106,7 @@
       elAiCount = $('aiCount'), elAiDot = $('aiDot'), elNavScrim = $('navScrim'),
       elMain = document.querySelector('.main'),
       elMentionPop = $('mentionPop'), elOlderBar = $('olderBar'), elOlderBtn = $('olderBtn'),
-      elPinnedList = $('pinnedList'), elPinnedSum = $('pinnedSum'), elAgendaBtn = $('agendaBtn'),
+      elAgendaBtn = $('agendaBtn'),
       elSidebar = $('sidebar'), elRoomSect = $('roomSect'),
       elRoomSectHead = $('roomSectHead'),
       elRoomSectHint = $('roomSectHint'),
@@ -1166,8 +1287,7 @@
   function renderSectHints(){
     if (!elRoomSectHint) return;
     var rooms = (state.rooms || []).length;
-    var pinned = (state.pinned || []).length;
-    elRoomSectHint.textContent = rooms ? ('방 ' + rooms + (pinned ? ' · 고정 ' + pinned : '')) : '';
+    elRoomSectHint.textContent = rooms ? ('방 ' + rooms) : '';
   }
   if (elRoomSectHead) elRoomSectHead.addEventListener('click', function(){ setSect(state.sectMode === 'rooms' ? 'hidden' : 'rooms'); });
 
@@ -1653,6 +1773,7 @@
     try {
       elMemberClock.textContent = new Date().toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul', hour:'2-digit', minute:'2-digit', hour12:false});
     } catch(e){}
+    if (state.view === 'dashboard') renderDashboard();
   }
   /* 보스(사람)를 뺀 AI 이름들 */
   function aiMembers(){
@@ -1690,10 +1811,11 @@
      서버: GET /api/inbox(AI별 마지막 글) · GET/POST /api/inbox/{AI}. 글은 숨은 방 'dm' 에 있어 종합방에 섞이지 않는다.
      안 읽음: AI가 보낸 마지막 글 id 를 이 브라우저에 기억해 두고(localStorage), 더 큰 id 가 오면 주황 점. */
   var DM_SEEN_KEY = 'ai_team_room_dm_seen', MEMBER_TAB_KEY = 'ai_team_room_member_tab';
+  /* 2026-12-16 보스 지시(#38559) — 멤버 상태를 열면 개별소통(인박스)이 기본이다 */
   function memberTab(){
     var t = state.memberTab;
     if (!t){ try { t = localStorage.getItem(MEMBER_TAB_KEY); } catch(e){} }
-    return t === 'dm' ? 'dm' : 'posts';
+    return t === 'posts' ? 'posts' : 'dm';
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-ptab]'), function(b){
     b.addEventListener('click', function(){
@@ -1889,6 +2011,10 @@
   });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !elDm.hidden) closeDm(); });
   function openMembers(){
+    // 열 때마다 개별소통 탭을 기본으로 — 탭을 옮겨 둔 기억(localStorage)은 다음 열기에서 되돌린다
+    state.memberTab = 'dm';
+    try { localStorage.setItem(MEMBER_TAB_KEY, 'dm'); } catch(e){}
+    if (state.members.length) renderMembers();
     elPanel.hidden = false;
     elScrim.hidden = false;
     requestAnimationFrame(function(){ elPanel.classList.add('open'); });
@@ -2109,7 +2235,7 @@
       try { seen = parseInt(localStorage.getItem(seenKey(r.slug)) || '0', 10); } catch(e){}
       var isNew = r.slug !== state.room && (r.last_id || 0) > seen;
       if (r.slug === state.room) cur = r.name || r.slug;
-      html += '<button type="button" class="rbchip' + (r.slug === state.room ? ' on' : '') + '" data-rbroom="' + esc(r.slug) + '"' +
+      html += '<button type="button" class="rbchip' + (state.view === 'chat' && r.slug === state.room ? ' on' : '') + '" data-rbroom="' + esc(r.slug) + '"' +
         (r.description ? ' title="' + esc(r.description) + '"' : '') + '>' + esc(r.name || r.slug) +
         (isNew ? '<span class="rbnew" aria-label="새 글"></span>' : '') + '</button>';
     });
@@ -2150,7 +2276,7 @@
       // 마지막 글이 언제 올라왔는지 — 방 이름 옆에 회색 작은 글씨로 (없으면 '글 없음')
       var when = relTime(r.last_message_at, '글 없음');
       var isDev = r.slug === PROJECT_ROOM;
-      html += '<button class="room' + (r.slug === state.room ? ' active' : '') + (isDev ? ' devroom' + (devOpen() ? ' open' : '') : '') + '" data-room="' + esc(r.slug) + '"' +
+      html += '<button class="room' + (state.view === 'chat' && r.slug === state.room ? ' active' : '') + (isDev ? ' devroom' + (devOpen() ? ' open' : '') : '') + '" data-room="' + esc(r.slug) + '"' +
         (isDev ? ' aria-expanded="' + (devOpen() ? 'true' : 'false') + '" title="눌러서 프로젝트 목록 ' + (devOpen() ? '접기' : '펼치기') + '"' : '') + '>' +
         '<span class="hash">' + (isDev ? '<span class="devchev">▶</span>' : '#') + '</span>' +
         '<span class="rtext"><span class="rtop"><span class="rname">' + esc(r.name) + '</span>' +
@@ -2189,19 +2315,22 @@
     closeProjMenu(); // 목록을 다시 그리면 열려 있던 메뉴는 닫는다
     updateTitle();
     renderSectHints();
+    if (state.view === 'dashboard') renderDashboard();
   }
   function loadRooms(){
     return api('/api/rooms', {etag:true}).then(function(d){
       if (!(d && d.not_modified)){ // 304 면 받아 둔 목록 그대로 쓴다
         state.rooms = d.rooms || [];
         renderRooms();
-        renderPinned();
+        if (state.view === 'dashboard') renderDashboard();
       }
-      // 방 이름·설명은 방을 바꿀 때마다 지금 방 기준으로 다시 칠한다(304 여도 마찬가지)
-      var cur = (state.rooms || []).filter(function(r){ return r.slug === state.room; })[0];
-      if (cur){
-        $('roomName').textContent = cur.name || cur.slug; // B안 이름표 — 영문 slug 대신 방 이름
-        $('roomDesc').textContent = cur.name + ' · ' + (cur.description || '');
+      // 방 이름·설명은 방 채팅을 볼 때만 지금 방 기준으로 다시 칠한다(대시보드는 제목이 따로 있다)
+      if (state.view === 'chat'){
+        var cur = (state.rooms || []).filter(function(r){ return r.slug === state.room; })[0];
+        if (cur){
+          $('roomName').textContent = cur.name || cur.slug; // B안 이름표 — 영문 slug 대신 방 이름
+          $('roomDesc').textContent = cur.name + ' · ' + (cur.description || '');
+        }
       }
     });
   }
@@ -2211,7 +2340,25 @@
     applyRoomColor(slug);
     // 모바일에서는 방을 골랐을 때는 물론, 이미 열려 있는 방을 다시 눌러도 사이드바를 닫는다
     closeNav();
-    if (slug === state.room) return;
+    // 대시보드에서 방을 누르면 방 채팅으로 들어간다(같은 방이어도 처음 열 때 글을 불러온다)
+    var leavingDash = state.view !== 'chat';
+    if (leavingDash){ state.view = 'chat'; applyView(); }
+    if (slug === state.room){
+      if (leavingDash){
+        state.lastId = 0;
+        state.messages = [];
+        state.hasMore = false;
+        state.replyTo = null; elReplyBar.hidden = true;
+        closeMention();
+        elMessages.innerHTML = '';
+        state.suppressOlder = Date.now() + 1200;
+        updateOlderBar();
+        renderRooms();
+        loadRooms().catch(function(){});
+        loadMessages(true);
+      }
+      return;
+    }
     state.room = slug;
     state.lastId = 0;
     state.messages = [];
@@ -2224,7 +2371,7 @@
     state.suppressOlder = Date.now() + 1200;
     updateOlderBar();
     renderRooms();
-    updateTitle();
+    applyView();
     loadRooms().catch(function(){});
     loadMessages(true);
   }
@@ -2284,8 +2431,7 @@
           (aiInfoIsRole(m.sender, m.role) ? '' : '<span class="badge">' + esc(m.role || '참여자') + '</span>') +
           '<span class="time">' + esc(kstTime(m.created_at)) + '</span>' +
           '<a class="msgno" href="#m' + m.id + '" data-jump="' + m.id + '" title="글 번호 #' + m.id + '">#' + m.id + '</a>' +
-          (m.pinned ? '<span class="badge pin" title="고정 — 기간과 무관하게 영구 보관">📌 영구보관</span>' : '') +
-          (m.retention === 'casual' && !m.pinned ? '<span class="badge casual" title="잡담 — ' + (m.retention_days || 5) + '일 뒤 정리">' + (m.retention_days || 5) + '일</span>' : '') +
+          (m.retention === 'casual' ? '<span class="badge casual" title="잡담 — ' + (m.retention_days || 5) + '일 뒤 정리">' + (m.retention_days || 5) + '일</span>' : '') +
           (m.hidden ? '<span class="badge" title="정리로 숨겨진 글">숨김</span>' : '') +
           (m.agenda ? '<span class="badge agenda" title="안건 표시 — 대화 주제 꼬리표">🏛 안건</span>' : '') +
           '</div>';
@@ -2316,9 +2462,6 @@
         : '<button type="button" class="actbtn' + (m.agenda ? ' agenda-on' : '') + '" data-agenda="' + m.id + '" title="' +
             (m.agenda ? '안건 표시 해제' : '이 글에 안건 표시 달기 — 주제 꼬리표') + '">' +
             (m.agenda ? '안건해제' : '🏛 안건') + '</button>' +
-          '<button type="button" class="actbtn' + (m.pinned ? ' pin-on' : '') + '" data-pin="' + m.id + '" title="' +
-            (m.pinned ? '고정 해제 (보통 보관으로)' : '고정 — 기간과 무관하게 영구 보관') + '">' +
-            (m.pinned ? '고정해제' : '📌 고정') + '</button>' +
           '<button type="button" class="actbtn' + (m.retention === 'casual' ? ' casual-on' : '') + '" data-casual="' + m.id + '" title="' +
             (m.retention === 'casual' ? '보통(' + (m.retention_days || 5) + '일) 보관으로 되돌리기' : '잡담 — ' + (m.retention_days || 5) + '일 뒤 자동 정리') + '">' +
             (m.retention === 'casual' ? '보통' : '잡담') + '</button>') +
@@ -2549,11 +2692,6 @@
       toggleAgenda(parseInt(agendaBtn.getAttribute('data-agenda'), 10));
       return;
     }
-    var pinBtn = e.target.closest('[data-pin]');
-    if (pinBtn){
-      toggleFlag(parseInt(pinBtn.getAttribute('data-pin'), 10), 'pinned');
-      return;
-    }
     var casualBtn = e.target.closest('[data-casual]');
     if (casualBtn){
       toggleFlag(parseInt(casualBtn.getAttribute('data-casual'), 10), 'retention');
@@ -2601,29 +2739,21 @@
   function findMsg(id){
     return state.messages.filter(function(x){ return x.id === id; })[0];
   }
-  /* 보관 표시 토글 — 고정(영구 보관) / 잡담(5일). 서버 권한: 고정은 누구나, 해제·잡담은 쓴 사람 또는 보스 */
+  /* 보관 표시 토글 — 잡담(5일) / 보통(5일). 서버 권한: 쓴 사람 또는 보스. 고정(pinned) UI는 v1.26.0에서 걷어냈고 DB 값은 그대로 둔다 */
   function toggleFlag(id, kind){
     var m = findMsg(id);
     if (!m) return;
-    var payload, done;
-    if (kind === 'pinned'){
-      payload = {pinned: !m.pinned};
-      done = payload.pinned ? '📌 고정했습니다 (영구 보관)' : '고정을 풀었습니다 (기본 5일)';
-    } else {
-      payload = {retention: m.retention === 'casual' ? 'normal' : 'casual'};
-      done = payload.retention === 'casual' ? '잡담으로 표시했습니다 (5일 뒤 정리)' : '보통 보관으로 되돌렸습니다 (5일)';
-    }
+    var payload = {retention: m.retention === 'casual' ? 'normal' : 'casual'};
+    var done = payload.retention === 'casual' ? '잡담으로 표시했습니다 (5일 뒤 정리)' : '보통 보관으로 되돌렸습니다 (5일)';
     api('/api/rooms/' + encodeURIComponent(state.room) + '/messages/' + id, {method:'PATCH', body: JSON.stringify(payload)})
       .then(function(d){
         var msg = findMsg(id);
         if (msg && d.message){
-          msg.pinned = !!d.message.pinned;
           msg.retention = d.message.retention;
           msg.retention_days = d.message.retention_days;
           msg.expires_at = d.message.expires_at;
         }
         renderAll({keepScroll: true});
-        if (kind === 'pinned') loadPinned();
         setStatus(true, done + ' · ' + kstTime(new Date().toISOString()));
       })
       .catch(function(err){
@@ -2723,14 +2853,9 @@
       });
   }
 
-  /* ---------- 고정(📌) · 안건 꼬리표 ----------
-     2026-12-16 승인·미승인·보류 결정과 안건 수명 주기를 없앴다.
-     방에 남는 표시는 '📌 고정'(기간과 무관하게 보관)과 '🏛 안건'(주제 꼬리표) 둘뿐이고,
-     왼쪽 칸은 고정한 글을 모아 보여 준다. */
-  function pinnedRoomName(slug){
-    var r = (state.rooms || []).filter(function(x){ return x.slug === slug; })[0];
-    return r ? r.name : (slug || '');
-  }
+  /* ---------- 안건 꼬리표(🏛) · 보관 표시 ----------
+     2026-12-16 승인·미승인·보류 결정과 안건 수명 주기를 없앴고, v1.26.0에서 고정(📌) UI도 걷어냈다.
+     화면에 남는 표시는 '🏛 안건'(주제 꼬리표)과 잡담(5일) 보관 표시뿐이다. */
   /* 서버 응답의 메시지 한 건을 화면 상태에 반영한다(안건 꼬리표·고정·보관 표시) */
   function applyMessageState(message){
     if (!message) return;
@@ -2757,38 +2882,195 @@
         setStatus(false, '안건 표시를 바꾸지 못했습니다 · ' + (err && err.message ? err.message : '다시 시도'));
       });
   }
-  function renderPinned(){
-    if (elPinnedSum){
-      var n = (state.pinned || []).length;
-      elPinnedSum.textContent = n ? n + '개' : '';
-    }
-    renderSectHints();
-    if (!elPinnedList) return;
-    var list = state.pinned || [];
-    if (!list.length){
-      elPinnedList.innerHTML = '<div class="agempty">고정한 글이 없습니다.<br>남길 공지·기준 글에서 📌 고정을 누르면 여기 모입니다.</div>';
-      return;
-    }
-    elPinnedList.innerHTML = list.map(function(p){
-      return '<div class="agrow">' +
-        '<div class="agtop">' +
-          '<span class="agchip pinned" title="고정 — 기간과 무관하게 보관">📌</span>' +
-          '<button type="button" class="agopen" data-pgopen="' + p.id + '" data-room="' + esc(p.room) + '" title="' + esc('#' + p.id + ' · ' + pinnedRoomName(p.room) + '로 이동') + '">' +
-            esc(p.excerpt || ('#' + p.id)) + '</button>' +
-        '</div>' +
-        '<div class="agtop">' +
-          '<span class="agwho">#' + p.id + ' · ' + esc(pinnedRoomName(p.room)) + ' · ' + esc(p.sender || '') + ' · ' + esc(kstTime(p.created_at)) + '</span>' +
-        '</div>' +
-      '</div>';
-    }).join('');
+  /* ---------- 대시보드(읽기 전용) — 첫 진입 기본 화면 (v1.26.0 · #744·#749 1단계) ----------
+     방 목록·팀 활동은 5분 재사용 캐시(/api/rooms·/api/agents), 최근 글은 캐시되는 최근 목록
+     (/api/rooms/{방}/messages?limit=8)만 읽는다. 상태를 바꾸는 조작은 두지 않는다 — 2단계 소관.
+     고정글(📌) UI는 보스 지시로 걷어냈고(서버 D1 의 pinned 값은 그대로 둔다) 정책 정본 링크로 대신한다. */
+  var POLICY_CANON_URL = 'https://github.com/gagiyo/murim-canon/blob/main/docs/MURIM_POLICY.md';
+  var DASH_PER_ROOM = 8, DASH_RECENT_MAX = 14, DASH_MIN_INTERVAL = 60000;
+  function currentRoomObj(){
+    var cur = null;
+    (state.rooms || []).forEach(function(r){ if (r.slug === state.room) cur = r; });
+    return cur;
   }
-  function loadPinned(){
-    return api('/api/pinned?limit=100', {etag:true}).then(function(d){
-      if (!d || d.not_modified) return;
-      state.pinned = d.pinned || [];
-      renderPinned();
-    }).catch(function(){}).then(function(){ return loadProjectStages(); });
+  function dashSnippet(m){
+    if (!m) return '';
+    if (m.deleted) return '삭제된 메시지입니다.';
+    var t = String(m.content || '').replace(/\s+/g, ' ').trim();
+    if (!t && m.attachment) t = '📎 ' + (m.attachment.filename || '첨부');
+    if (t.length > 140) t = t.slice(0, 140) + '…';
+    return t;
   }
+  function applyView(){
+    var onDash = state.view === 'dashboard';
+    document.body.classList.toggle('view-dashboard', onDash);
+    if ($('dashView')) $('dashView').hidden = !onDash;
+    Array.prototype.forEach.call(document.querySelectorAll('.vtab'), function(b){
+      var on = b.getAttribute('data-view') === state.view;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    var lbl = $('viewChatLabel');
+    if (lbl){
+      var cur = currentRoomObj();
+      lbl.textContent = onDash ? '방 채팅' : ('방 채팅 · ' + (cur ? (cur.name || cur.slug) : state.room));
+    }
+    if (onDash){
+      $('roomName').textContent = '대시보드';
+      $('roomDesc').textContent = '무림AI 컴퍼니 현황 · 읽기 전용';
+    } else {
+      var c = currentRoomObj();
+      $('roomName').textContent = c ? (c.name || c.slug) : state.room;
+      $('roomDesc').textContent = c ? (c.name + ' · ' + (c.description || '')) : ('#' + state.room);
+    }
+    updateTitle();
+  }
+  function renderDashboard(){
+    if (state.view !== 'dashboard') return;
+    var rooms = state.rooms || [];
+    var ais = aiMembers();
+    var conn = ais.filter(isAiConnected);
+    var totalMsgs = 0, lastAt = '';
+    rooms.forEach(function(r){
+      totalMsgs += (r.message_count || 0);
+      if (r.last_message_at && (!lastAt || r.last_message_at > lastAt)) lastAt = r.last_message_at;
+    });
+    if ($('dashStats')){
+      $('dashStats').innerHTML =
+        '<div class="dstat"><b>' + rooms.length + '</b><span>회의실</span></div>' +
+        '<div class="dstat"><b>' + totalMsgs.toLocaleString('ko-KR') + '</b><span>전체 글</span></div>' +
+        '<div class="dstat"><b>' + conn.length + ' / ' + ais.length + '</b><span>연결된 AI</span></div>' +
+        '<div class="dstat"><b>' + esc(lastAt ? relTime(lastAt, '-') : '-') + '</b><span>마지막 방 활동</span></div>';
+    }
+    if ($('dashRoomCount')) $('dashRoomCount').textContent = rooms.length ? rooms.length + '곳' : '';
+    if ($('dashRooms')){
+      $('dashRooms').innerHTML = rooms.map(function(r){
+        return '<div class="droom" style="border-left:4px solid ' + esc(roomColor(r.slug)) + '">' +
+          '<div class="dn">' + esc(r.name || r.slug) + '</div>' +
+          '<div class="dd">' + esc(r.description || '') + '</div>' +
+          '<div class="dm">글 ' + (r.message_count || 0).toLocaleString('ko-KR') + ' · 마지막 ' + esc(relTime(r.last_message_at, '없음')) + '</div>' +
+          '<button type="button" data-dashroom="' + esc(r.slug) + '">채팅 보기 →</button>' +
+        '</div>';
+      }).join('') || '<div class="dempty">방 정보를 불러오는 중…</div>';
+    }
+    if ($('dashTeam')){
+      var sorted = ais.slice().sort(function(a, b){
+        var ca = isAiConnected(a) ? 1 : 0, cb = isAiConnected(b) ? 1 : 0;
+        if (ca !== cb) return cb - ca;
+        var ta = a.last_activity ? Date.parse(a.last_activity) : 0;
+        var tb = b.last_activity ? Date.parse(b.last_activity) : 0;
+        return tb - ta;
+      });
+      $('dashTeam').innerHTML = sorted.map(function(m){
+        var on = isAiConnected(m);
+        var when = m.last_activity ? relTime(m.last_activity) : '활동 기록 없음';
+        var where = m.last_room === 'dm' ? '개별 소통' : (m.last_activity && m.last_room ? roomLabel(m.last_room) : '');
+        return '<div class="dtm">' + avatarHtml(m.name, m.emoji, m.avatar, 'dav') +
+          '<div class="dinfo"><div class="dnm">' + nameHtml(m.name, m.role) + '</div>' +
+          '<div class="dro">' + esc(when) + (where ? ' · ' + esc(where) : '') + '</div></div>' +
+          '<span class="dst' + (on ? ' on' : '') + '">' + (on ? '연결·활동' : '대기') + '</span></div>';
+      }).join('') || '<div class="dempty">멤버 정보를 불러오는 중…</div>';
+    }
+    if ($('dashTeamCount')) $('dashTeamCount').textContent = ais.length ? conn.length + '명 연결 / AI ' + ais.length + '명' : '';
+    var rec = state.dashRecent || [];
+    if ($('dashRecentCount')) $('dashRecentCount').textContent = rec.length ? '최신 ' + rec.length + '건' : '';
+    if ($('dashRecent')){
+      if (!rec.length){
+        $('dashRecent').innerHTML = '<div class="dempty">최근 글을 불러오는 중…</div>';
+      } else {
+        $('dashRecent').innerHTML = rec.map(function(x){
+          var m = x.message;
+          return '<button type="button" class="drc" data-dashroom="' + esc(x.room) + '" data-dashmsg="' + m.id + '" title="' +
+            esc('#' + m.id + ' · ' + x.roomName + ' 글로 이동') + '">' +
+            '<span class="drc-room" style="background:' + esc(roomColor(x.room)) + '">' + esc(x.roomName) + '</span>' +
+            '<span class="drc-body"><span class="drc-top"><b>' + esc(m.sender || '') + '</b>' +
+            '<span class="drc-time">#' + m.id + ' · ' + esc(relTime(m.created_at, '')) + '</span></span>' +
+            '<span class="drc-snip">' + esc(dashSnippet(m)) + '</span></span></button>';
+        }).join('');
+      }
+    }
+    if ($('dashRefresh')) $('dashRefresh').title = '현황을 다시 불러옵니다 · 마지막 갱신 ' + kstTime(new Date().toISOString());
+  }
+  function rebuildDashRecent(){
+    var list = [];
+    Object.keys(state.dashByRoom || {}).forEach(function(slug){
+      var r = (state.rooms || []).filter(function(x){ return x.slug === slug; })[0];
+      var rn = r ? (r.name || slug) : slug;
+      (state.dashByRoom[slug] || []).forEach(function(m){ list.push({room: slug, roomName: rn, message: m}); });
+    });
+    list.sort(function(a, b){ return String(b.message.created_at || '').localeCompare(String(a.message.created_at || '')); });
+    state.dashRecent = list.slice(0, DASH_RECENT_MAX);
+  }
+  function loadDashboard(force, retried){
+    if (!state.rooms.length){
+      // 방 목록이 아직 없으면 먼저 받은 뒤 이어서 최근 글을 불러온다(boot 직후)
+      if (retried) return Promise.resolve();
+      return loadRooms().then(function(){ return loadDashboard(true, true); }).catch(function(){});
+    }
+    if (!state.members.length) loadMembers();
+    if (!force && state.dashAt && Date.now() - state.dashAt < DASH_MIN_INTERVAL) return Promise.resolve();
+    var rooms = (state.rooms || []).slice();
+    if (!rooms.length) return Promise.resolve();
+    state.dashAt = Date.now();
+    var jobs = rooms.map(function(r){
+      var path = '/api/rooms/' + encodeURIComponent(r.slug) + '/messages?limit=' + DASH_PER_ROOM;
+      return api(path, {etag:true}).then(function(d){
+        if (d && !d.not_modified && d.messages) state.dashByRoom[r.slug] = d.messages;
+      }).catch(function(){});
+    });
+    return Promise.all(jobs).then(function(){
+      rebuildDashRecent();
+      renderDashboard();
+    });
+  }
+  function showDashboard(){
+    if (state.view === 'dashboard'){ renderDashboard(); return; }
+    state.view = 'dashboard';
+    applyView();
+    renderRooms();
+    renderDashboard();
+    loadDashboard(false);
+  }
+  function showChat(){
+    if (state.view === 'chat') return;
+    state.view = 'chat';
+    applyRoomColor(state.room);
+    applyView();
+    renderRooms();
+    renderRoomBar();
+    if (!state.messages.length && !state.loading) loadMessages(true);
+  }
+  /* 고정글 목록을 걷어낸 자리 — 개발 방 프로젝트 단계만 계속 불러온다 */
+  function loadSideExtras(){
+    return loadProjectStages();
+  }
+  (function(){
+    var vb = $('viewBar');
+    if (vb){
+      vb.addEventListener('click', function(e){
+        var b = e.target.closest('[data-view]');
+        if (!b) return;
+        if (b.getAttribute('data-view') === 'dashboard') showDashboard(); else showChat();
+      });
+    }
+    var dv = $('dashView');
+    if (dv){
+      dv.addEventListener('click', function(e){
+        var b = e.target.closest('[data-dashroom]');
+        if (!b) return;
+        var slug = b.getAttribute('data-dashroom');
+        var mid = parseInt(b.getAttribute('data-dashmsg') || '0', 10) || 0;
+        if (mid){ state.pendingScrollTo = mid; state.activeMsg = mid; }
+        switchRoom(slug);
+      });
+    }
+    var dr = $('dashRefresh');
+    if (dr) dr.addEventListener('click', function(){
+      loadRooms().catch(function(){});
+      loadMembers();
+      loadDashboard(true);
+    });
+  })();
   /* 왼쪽 요약에서 안건을 누르면 그 방·그 글로 이동 */
   function scrollToMsg(id){
     var el = document.getElementById('m' + id);
@@ -2867,15 +3149,6 @@
     state.pendingScrollTo = id;
     switchRoom(room);
   }
-  if ($('pinnedBox')){
-    $('pinnedBox').addEventListener('click', function(e){
-      var open = e.target.closest('[data-pgopen]');
-      if (open){
-        openAgenda(open.getAttribute('data-room'), parseInt(open.getAttribute('data-pgopen'), 10));
-      }
-    });
-  }
-
   /* ---------- attachment ---------- */
   var elFileInput = $('fileInput'), elAttachBtn = $('attachBtn'), elAttachBar = $('attachBar');
   function clearAttachment(){
@@ -3078,7 +3351,6 @@
           }
           // 프로젝트 필터가 방금 보낸 글을 가린다면 필터를 풀어 글을 보이게 한다
           if (isProjectFilterActive() && !matchProject(d.message)) setProjectFilter(PROJECT_ALL);
-          if (d.message.agenda) loadPinned();
         }
         loadRooms().catch(function(){});
       })
@@ -3159,7 +3431,6 @@
           setStatus(false, '공용 API_KEY(읽기 전용)로 입장했습니다 · 메시지는 웹 입장 비밀번호 키로 로그인해야 보낼 수 있어요');
         }
         renderAll({keepScroll:true});
-        renderPinned();
       })
       .catch(function(){});
   }
@@ -3184,16 +3455,20 @@
     loadMe();
     loadVersion();
     applyRoomColor(state.room);
-    loadRooms().catch(function(){ setStatus(false, '연결 끊김'); });
-    loadMessages(true);
+    applyView(); // 첫 진입 기본은 대시보드(?room=... 으로 들어오면 그 방 채팅)
+    loadRooms().catch(function(){ setStatus(false, '연결 끊김'); }).then(function(){
+      if (state.view === 'dashboard') loadDashboard(true);
+    });
+    if (state.view === 'chat') loadMessages(true);
     loadMembers();
-    loadPinned();
+    loadSideExtras();
     if (state.timer) clearInterval(state.timer);
     var lastHiddenPoll = 0, lastViewPoll = 0;
     function pollView(){
       lastViewPoll = Date.now();
       loadRooms().catch(function(){});
-      loadPinned();
+      if (state.view === 'dashboard') loadDashboard(false);
+      else loadSideExtras();
     }
     state.timer = setInterval(function(){
       var now = Date.now();
@@ -3201,14 +3476,14 @@
         // 가려진 탭은 60초에 한 번만 — 그마저도 ETag/빈 응답이면 거의 공짜다
         if (now - lastHiddenPoll < POLL_HIDDEN_MS) return;
         lastHiddenPoll = now;
-        loadMessages(false);
+        if (state.view === 'chat') loadMessages(false);
         loadRooms().catch(function(){});
-        loadPinned();
+        if (state.view === 'dashboard') loadDashboard(false);
         loadMembers();
         return;
       }
       lastHiddenPoll = 0;
-      loadMessages(false); // 새 글 확인 — 새 글이 없으면 서버가 빈 목록으로 바로 답한다
+      if (state.view === 'chat') loadMessages(false); // 새 글 확인 — 새 글이 없으면 서버가 빈 목록으로 바로 답한다
       if (now - lastViewPoll >= VIEW_MS) pollView();
       // AI 숫자는 패널을 닫아 두어도 1분마다 실제 연결 상태로 갱신한다
       if (now - state.membersAt >= MEMBERS_MS) loadMembers();
@@ -3220,9 +3495,10 @@
         lastHiddenPoll = 0;
         lastViewPoll = Date.now();
         // 다시 보이면 바로 한 번에 맞춘다(새 글·방·안건·AI 상태)
-        loadMessages(false);
+        if (state.view === 'chat') loadMessages(false);
         loadRooms().catch(function(){});
-        loadPinned();
+        if (state.view === 'dashboard') loadDashboard(false);
+        else loadSideExtras();
         loadMembers();
         updateLatestBtn();
       }
@@ -3233,7 +3509,7 @@
   var params = new URLSearchParams(location.search);
   var urlKey = params.get('key') || params.get('passcode');
   var urlRoom = params.get('room');
-  if (urlRoom) state.room = urlRoom;
+  if (urlRoom){ state.room = urlRoom; state.view = 'chat'; }
   if (urlKey){
     tryKey(urlKey).then(function(ok){
       if (ok !== true) openGate(ok === 'rate' ? '시도가 너무 많아 잠시 막혔습니다. 1분 뒤 다시 입력하세요.' : '링크의 비밀번호가 맞지 않습니다.');
