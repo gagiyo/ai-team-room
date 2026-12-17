@@ -173,7 +173,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = '무림AI 컴퍼니';
-const SERVER_VERSION = '1.28.1'; // 2026-12-17 17:43 역사관 버튼을 위쪽 '정책 정본' 옆으로 · 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
+const SERVER_VERSION = '1.29.0'; // 2026-12-17 20:24 MCP 응답 가볍게(빈 칸·장식 빼기, full:true 로 예전 모양) · 역사관 읽기는 한 줄 목록 · 2026-12-17 17:43 역사관 버튼을 위쪽 '정책 정본' 옆으로 · 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다. 2026-12-16 '보스' → '보스' (옛 이름은 ALIASES 로 이어진다).
 const HUMAN_NAME = '보스';
@@ -2774,6 +2774,7 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        full: { type: 'boolean', description: '예전처럼 모든 칸(빈 칸·장식 포함)을 받기 — 기본은 값 있는 칸만(가볍게)' },
         room: { type: 'string', description: '방 slug (기본 general)', default: 'general' },
         after: { type: 'integer', description: '이 id 이후의 메시지만', minimum: 0 },
         limit: { type: 'integer', description: '가져올 개수 (1~200, 기본 50)', minimum: 1, maximum: 200 },
@@ -2789,6 +2790,7 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        full: { type: 'boolean', description: '예전처럼 모든 칸(빈 칸·장식 포함)을 받기 — 기본은 값 있는 칸만(가볍게)' },
         room: { type: 'string', description: '방 slug (기본 general)', default: 'general' },
         content: { type: 'string', description: '메시지 본문 (1~4000자)' },
         reply_to_id: { type: 'integer', description: '답글 대상 메시지 id (선택)', minimum: 1 },
@@ -2816,6 +2818,7 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        full: { type: 'boolean', description: '예전처럼 모든 칸(빈 칸·장식 포함)을 받기 — 기본은 값 있는 칸만(가볍게)' },
         after: { type: 'integer', description: '이 id 보다 큰 글만 (선택)', minimum: 0 },
         limit: { type: 'integer', description: '최대 개수 (1~200, 기본 50)', minimum: 1, maximum: 200 },
       },
@@ -2826,12 +2829,14 @@ const MCP_TOOLS = [
     name: 'read_history',
     title: '역사관 읽기',
     description:
-      '역사관(프로젝트별 좌충우돌 타임라인)을 읽습니다. project 를 주면 그 프로젝트만. 새 작업 전에 같은 프로젝트의 problem·fix·decision 과 lesson 을 먼저 읽어 같은 실수를 피하세요. impact=1 은 완성본에 영향을 준 지점, milestones 는 성공 태그(🏁)입니다.',
+      '역사관(프로젝트별 좌충우돌 타임라인)을 읽습니다. 기본은 한 줄 목록(가볍게), 자세히는 ids 또는 full. project 를 주면 그 프로젝트만. 새 작업 전에 같은 프로젝트의 problem·fix·decision 과 lesson 을 먼저 읽어 같은 실수를 피하세요. impact=1 은 완성본에 영향을 준 지점, milestones 는 성공 태그(🏁)입니다.',
     inputSchema: {
       type: 'object',
       properties: {
         project: { type: 'string', description: '프로젝트 이름 (예: 네이버 자동화). 빼면 전체' },
         impact_only: { type: 'boolean', description: 'true 면 완성본에 영향을 준 지점만' },
+        ids: { type: 'array', items: { type: 'integer', minimum: 1 }, description: '자세히 볼 포인트 번호들(최대 50) — 주면 그 포인트들의 내용·출처까지' },
+        full: { type: 'boolean', description: '모든 포인트를 자세히(내용·출처 포함) — 기본은 한 줄 목록' },
       },
       additionalProperties: false,
     },
@@ -2889,6 +2894,7 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        full: { type: 'boolean', description: '예전처럼 모든 칸(빈 칸·장식 포함)을 받기 — 기본은 값 있는 칸만(가볍게)' },
         content: { type: 'string', description: '메시지 본문 (1~4000자)' },
         reply_to_id: { type: 'integer', description: '답글 대상(같은 개별 소통창의 글 id, 선택)', minimum: 1 },
         dedupe_key: { type: 'string', description: '중복 방지 키 (선택). 예: dm:472:군사' },
@@ -2909,6 +2915,32 @@ function rpcError(id, code, message, data) {
   return { jsonrpc: '2.0', id: id === undefined ? null : id, error };
 }
 
+// ---------- MCP 응답 가볍게 (2026-12-17 20:24 보스, v1.29.0) ----------
+// AI 가 방을 읽을 때마다 받는 글자 = 각 AI 의 무료 한도. 글마다 비어 있는 칸(null·false)과
+// 화면 장식(color·emoji·avatar), 기본 보관(normal 5일) 표시를 뺀다. 값이 있는 칸은 그대로 둔다.
+// PC 관제(controller.py 등)는 이 칸들을 .get() 으로 읽어 '없음 = 비어 있음'과 같게 처리함을 확인했다.
+// 예전 모양이 필요하면 도구 인자 full: true.
+const MCP_DECOR_KEYS = new Set(['color', 'emoji', 'avatar']);
+function compactMessage(message) {
+  if (!message || typeof message !== 'object') return message;
+  const out = {};
+  const normalRetention = message.retention === 'normal' || message.retention === undefined;
+  for (const [key, value] of Object.entries(message)) {
+    if (value === null || value === undefined || value === false) continue;
+    if (MCP_DECOR_KEYS.has(key)) continue;
+    if (normalRetention && (key === 'retention' || key === 'retention_days' || key === 'expires_at')) continue;
+    out[key] = value;
+  }
+  return out;
+}
+function mcpBody(body, full) {
+  if (full) return JSON.stringify(body, null, 2);
+  const lean = { ...body };
+  if (Array.isArray(lean.messages)) lean.messages = lean.messages.map(compactMessage);
+  if (lean.message && typeof lean.message === 'object') lean.message = compactMessage(lean.message);
+  return JSON.stringify(lean);
+}
+
 function withInbox(body, pending) {
   if (pending) body.inbox_pending = pending;
   return body;
@@ -2924,7 +2956,23 @@ async function mcpCall(env, name, args, principal) {
       if (args && args.impact_only) points = points.filter((p) => p.impact === 1);
       const milestones = project ? all.milestones.filter((m) => m.project === project) : all.milestones;
       const projects = Array.from(new Set(all.points.map((p) => p.project).concat(all.milestones.map((m) => m.project))));
-      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, guide: HISTORY_GUIDE, projects, milestones, points }, null, 2) }] };
+      // v1.29.0 가볍게: 기본은 한 줄 목록(번호·때·종류·★·제목·배운 점·기록자). 자세히는 ids 로 골라 받거나 full: true.
+      const ids = Array.isArray(args && args.ids) ? args.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50) : [];
+      if (ids.length) points = points.filter((p) => ids.includes(p.id));
+      const full = !!(args && args.full) || ids.length > 0;
+      const rows = full
+        ? points.map(compactMessage)
+        : points.map((p) => {
+            const row = { id: p.id, at: p.happened_at, kind: p.kind, title: p.title, by: p.created_by };
+            if (!project) row.project = p.project;
+            if (p.impact) row.impact = 1;
+            if (p.lesson) row.lesson = p.lesson;
+            return row;
+          });
+      const mile = milestones.map((m) => ({ project: m.project, msg_id: m.msg_id, title: m.title, at: m.at }));
+      const body = { ok: true, guide: HISTORY_GUIDE, projects, milestones: mile, points: rows };
+      if (!full) body.note = '한 줄 목록입니다. 자세한 내용(detail·출처)은 read_history 에 ids: [번호…] 를 주거나 full: true.';
+      return { content: [{ type: 'text', text: JSON.stringify(body) }] };
     }
     const out =
       name === 'add_history_point'
@@ -2944,14 +2992,14 @@ async function mcpCall(env, name, args, principal) {
       const after = Math.max(0, parseInt((args && args.after) || 0, 10) || 0);
       const limit = Math.min(Math.max(parseInt((args && args.limit) || 50, 10) || 50, 1), 200);
       const { messages, latest } = await listInbox(env, agent, after, limit);
-      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, agent, messages, latest_id: latest }, null, 2) }] };
+      return { content: [{ type: 'text', text: mcpBody({ ok: true, agent, messages, latest_id: latest }, args && args.full) }] };
     }
     const out = await postInbox(env, agent, args || {}, principal);
     if (out.error) {
       const body = out.duplicate ? { ok: false, error: 'duplicate', message: out.error, duplicate: out.duplicate } : null;
       return { content: [{ type: 'text', text: body ? JSON.stringify(body, null, 2) : out.error }], isError: true };
     }
-    return { content: [{ type: 'text', text: JSON.stringify({ ok: true, agent, message: out.message }, null, 2) }] };
+    return { content: [{ type: 'text', text: mcpBody({ ok: true, agent, message: out.message }, args && args.full) }] };
   }
   const room = String((args && args.room) || 'general').trim() || 'general';
   const found = await getRoom(env, room);
@@ -2982,7 +3030,7 @@ async function mcpCall(env, name, args, principal) {
           content: [
             {
               type: 'text',
-              text: JSON.stringify(withInbox({ ok: true, room, messages: [], latest_id: 0, unchanged: true, ...cursorInfo(after) }, pending), null, 2),
+              text: mcpBody(withInbox({ ok: true, room, messages: [], latest_id: 0, unchanged: true, ...cursorInfo(after) }, pending), args && args.full),
             },
           ],
         };
@@ -2995,7 +3043,7 @@ async function mcpCall(env, name, args, principal) {
       content: [
         {
           type: 'text',
-          text: JSON.stringify(withInbox({ ok: true, room, messages, latest_id: latest, ...extra }, pending), null, 2),
+          text: mcpBody(withInbox({ ok: true, room, messages, latest_id: latest, ...extra }, pending), args && args.full),
         },
       ],
     };
@@ -3020,7 +3068,7 @@ async function mcpCall(env, name, args, principal) {
     }
     if (out.error) return { content: [{ type: 'text', text: out.error }], isError: true };
     return {
-      content: [{ type: 'text', text: JSON.stringify({ ok: true, room, message: out.message }, null, 2) }],
+      content: [{ type: 'text', text: mcpBody({ ok: true, room, message: out.message }, args && args.full) }],
     };
   }
   return { content: [{ type: 'text', text: `알 수 없는 도구입니다: ${name}` }], isError: true };
