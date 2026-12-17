@@ -158,6 +158,14 @@
   .pmform .pmnum{flex:0 0 52px}
   .pmform .pmtitle{flex:1 1 auto}
   .pmform input:focus{outline:none;border-color:var(--room)}
+  /* 프로젝트 이름 누르면 성공 태그가 아래로 펼쳐짐/접힘 (v1.28.0) + 역사관 링크 */
+  .projrow .pmk.caret{font-size:9px;color:#8f9bb0;transition:transform .15s}
+  .projrow[aria-expanded="true"] .pmk.caret{transform:rotate(90deg);color:var(--room)}
+  .projrow .pflag{flex:0 0 auto;font-size:9.5px;color:#c9d3e2;background:rgba(255,255,255,.07);border-radius:6px;padding:0 4px;font-variant-numeric:tabular-nums}
+  .pmhist{display:inline-flex;align-items:center;gap:4px;margin-top:5px;font-size:10.5px;color:#9fc3ff;text-decoration:none;padding:2px 4px;border-radius:5px}
+  .pmhist:hover{background:var(--panel2);color:#fff}
+  .histlink{display:flex;align-items:center;gap:5px;font-size:11px;color:#9fc3ff;text-decoration:none;padding:3px 6px;border-radius:7px;margin-top:3px}
+  .histlink:hover{background:var(--panel2);color:#fff}
   .pmadd{flex:0 0 auto;border:0;background:var(--room);color:#0f141b;font-weight:700;border-radius:6px;padding:0 8px;cursor:pointer}
   .pmadd:disabled{opacity:.5}
   .pmenu{position:fixed;z-index:60;background:#1d232e;border:1px solid #3a4354;border-radius:10px;padding:5px;width:178px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
@@ -781,7 +789,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.27.0</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.28.0</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -1115,6 +1123,7 @@
     })(),
     /* 프로젝트별 성공 태그 — 이름 → [{id, msg_id, title, created_at}] (서버 project_milestones · v1.27.0) */
     milestones: {},
+    milesOpen: {}, // 프로젝트별 성공 태그 펼침 상태 — 프로젝트 이름을 누를 때마다 접었다 폈다
     activeMsg: 0,
     /* 방을 바꾸거나 처음 그린 직후의 스크롤 이벤트로 '이전 대화'를 잘못 불러오지 않게 */
     suppressOlder: 0,
@@ -1600,10 +1609,14 @@
     function row(val, label, mark, tip, info){
       var on = inDev && cur === val;
       var n = counts ? counts[val] : null;
+      var open = !!(info && state.milesOpen[val]);
+      var miles = info ? ((state.milestones && state.milestones[val]) || []).length : 0;
       var btn = '<button type="button" class="projrow' + (on ? ' on' : '') + '" data-project="' + esc(val) + '"' +
-        ' aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(tip) + '">' +
-        '<span class="pmk" aria-hidden="true">' + mark + '</span>' +
+        ' aria-pressed="' + (on ? 'true' : 'false') + '"' + (info ? ' aria-expanded="' + (open ? 'true' : 'false') + '"' : '') +
+        ' title="' + esc(tip) + '">' +
+        '<span class="pmk' + (info ? ' caret' : '') + '" aria-hidden="true">' + (info ? '▸' : mark) + '</span>' +
         '<span class="pname">' + esc(label) + '</span>' +
+        (miles ? '<span class="pflag" title="성공 태그 ' + miles + '개">🏁' + miles + '</span>' : '') +
         (info ? '<span class="ptag ' + info.mode + '">' + (info.mode === 'hand' ? '직접' : '자동') + '</span>' : '') +
         (n ? '<span class="pcount">' + n + '</span>' : '') + '</button>';
       if (!info) return btn;
@@ -1625,10 +1638,11 @@
       if (!list || !list.length) return; // 빈 단계는 제목만 남기지 않고 건너뛴다
       html += '<div class="projgrp">' + esc(stage) + '</div>';
       list.forEach(function(it){
-        html += row(it.name, it.name, '◇', it.name + ' — ' + it.info.stage + ' · ' + it.info.why + ' (누르면 이 프로젝트 이야기만 보기)', it.info);
-        if (inDev && cur === it.name) html += milestonesHtml(it.name);
+        html += row(it.name, it.name, '◇', it.name + ' — ' + it.info.stage + ' · ' + it.info.why + ' (누르면 이 프로젝트 이야기만 보기 · 성공 태그 펼치기/접기)', it.info);
+        if (state.milesOpen[it.name]) html += milestonesHtml(it.name);
       });
     });
+    html += '<a class="histlink" href="/history" target="_blank" rel="noopener" title="프로젝트별 좌충우돌 타임라인 — 모든 AI가 같이 만들고 읽고 배웁니다">🏛 역사관</a>';
     return html + '</div>';
   }
   /* ---------- 성공 태그 (2026-12-16 보스, v1.27.0) ----------
@@ -1667,6 +1681,7 @@
         '<button type="submit" class="pmadd" title="성공 태그 추가">＋</button>' +
         '</form>';
     }
+    html += '<a class="pmhist" href="/history#p=' + encodeURIComponent(name) + '" target="_blank" rel="noopener" title="이 프로젝트의 좌충우돌 타임라인">🏛 역사관에서 보기</a>';
     return html + '</div>';
   }
   function addMilestone(name, form){
@@ -2444,7 +2459,18 @@
     });
     Array.prototype.forEach.call(elRoomList.querySelectorAll('[data-project]'), function(btn){
       btn.addEventListener('click', function(){
-        setProjectFilter(btn.getAttribute('data-project'));
+        var val = btn.getAttribute('data-project');
+        // 프로젝트 이름: 처음 누르면 그 이야기만 보기 + 성공 태그 펼침, 이미 고른 상태면 성공 태그만 접었다 폈다 (v1.28.0)
+        if (btn.hasAttribute('aria-expanded')){
+          var already = state.room === PROJECT_ROOM && state.projectFilter === val;
+          if (already){
+            state.milesOpen[val] = !state.milesOpen[val];
+            renderRooms();
+            return;
+          }
+          state.milesOpen[val] = true;
+        }
+        setProjectFilter(val);
       });
     });
     // 성공 태그 — 누르면 그 글로 · × 지우기 · ＋ 추가(몇 개든)
@@ -3672,6 +3698,9 @@
   var urlKey = params.get('key') || params.get('passcode');
   var urlRoom = params.get('room');
   if (urlRoom){ state.room = urlRoom; state.view = 'chat'; }
+  // 역사관 등에서 글 바로가기: ?room=dev&msg=789 (v1.28.0)
+  var urlMsg = Number(params.get('msg')) || 0;
+  if (urlMsg > 0){ state.pendingScrollTo = urlMsg; state.activeMsg = urlMsg; state.view = 'chat'; }
   if (urlKey){
     tryKey(urlKey).then(function(ok){
       if (ok !== true) openGate(ok === 'rate' ? '시도가 너무 많아 잠시 막혔습니다. 1분 뒤 다시 입력하세요.' : '링크의 비밀번호가 맞지 않습니다.');

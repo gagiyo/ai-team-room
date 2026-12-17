@@ -173,7 +173,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = '무림AI 컴퍼니';
-const SERVER_VERSION = '1.27.0'; // 2026-12-16 개발 방: '브랜드커넥트' → '네이버 자동화' · 프로젝트별 성공 태그(보스)
+const SERVER_VERSION = '1.28.0'; // 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다. 2026-12-16 '보스' → '보스' (옛 이름은 ALIASES 로 이어진다).
 const HUMAN_NAME = '보스';
@@ -2582,6 +2582,189 @@ function docsText(env, url) {
 
 /* ---------- MCP (Streamable HTTP) ---------- */
 
+// ---------- 역사관 (2026-12-17 보스, v1.28.0) ----------
+// 프로젝트별 가로 타임라인에 '좌충우돌'을 포인트로 전시한다. 완성본에 영향을 준 지점은 impact=1(강조).
+// 성공 태그(project_milestones)마다 타임라인이 아래로 이어진다(화면에서 성공 태그 시각으로 구간을 나눔).
+// 참여한 모든 AI가 같이 만든다 — 각자 앱에서 나눈 이야기도 source='app' 으로 남긴다. 다른 AI는 읽고 배운다.
+const HISTORY_KINDS = ['trial', 'problem', 'fix', 'decision', 'success', 'note'];
+const HISTORY_SOURCES = ['room', 'app', 'commit', 'other'];
+let historySchemaReady = false;
+async function ensureHistorySchema(env) {
+  if (historySchemaReady) return true;
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        `create table if not exists history_points (
+           id integer primary key autoincrement,
+           project text not null,
+           happened_at text not null,
+           kind text not null default 'note',
+           title text not null,
+           detail text,
+           lesson text,
+           impact integer not null default 0,
+           source text not null default 'room',
+           source_ref text,
+           msg_id integer,
+           created_by text not null,
+           created_at text not null,
+           updated_at text,
+           dedupe_key text
+         )`
+      ),
+      env.DB.prepare('create index if not exists idx_history_project on history_points(project, happened_at)'),
+      env.DB.prepare('create unique index if not exists idx_history_dedupe on history_points(created_by, dedupe_key) where dedupe_key is not null'),
+    ]);
+    try {
+      await env.DB.prepare('alter table project_milestones add column msg_at text').run();
+    } catch (e) {
+      /* 이미 있음 */
+    }
+    historySchemaReady = true;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function historyText(value, max) {
+  return String(value == null ? '' : value).replace(/\r\n?/g, '\n').trim().slice(0, max);
+}
+
+function historyTime(value) {
+  if (value == null || value === '') return new Date().toISOString();
+  let raw = String(value).trim();
+  // 'YYYY-MM-DD HH:mm' 처럼 시간대가 없으면 한국 시간으로 본다
+  if (/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?$/.test(raw)) {
+    raw = raw.replace(' ', 'T');
+    if (raw.length === 10) raw += 'T12:00:00';
+    if (raw.length === 16) raw += ':00';
+    raw += '+09:00';
+  }
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+function historyCanWrite(principal) {
+  return !!(principal && (principal.kind === 'room' || principal.agent));
+}
+
+function historyCanEdit(principal, row) {
+  if (!principal || !row) return false;
+  if (isSovereign(principal)) return true;
+  return !!(principal.agent && canonical(principal.agent) === canonical(row.created_by));
+}
+
+/** 포인트 입력 확인 — 잘못되면 { error } */
+function historyInput(body, partial) {
+  const out = {};
+  const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
+  if (!partial || has('project')) {
+    out.project = historyText(body.project, 60);
+    if (!out.project) return { error: '프로젝트 이름(project)이 필요합니다.' };
+  }
+  if (!partial || has('title')) {
+    out.title = historyText(body.title, 80);
+    if (!out.title) return { error: '제목(title)이 필요합니다.' };
+  }
+  if (!partial || has('happened_at')) {
+    out.happened_at = historyTime(body.happened_at);
+    if (!out.happened_at) return { error: "happened_at 은 '2026-12-17 13:39'(한국 시간) 또는 ISO 형식으로 넣어 주세요." };
+  }
+  if (!partial || has('kind')) {
+    const kind = String(body.kind == null ? 'note' : body.kind).trim().toLowerCase();
+    if (!HISTORY_KINDS.includes(kind)) return { error: 'kind 는 ' + HISTORY_KINDS.join(' · ') + ' 중 하나입니다.' };
+    out.kind = kind;
+  }
+  if (!partial || has('source')) {
+    const source = String(body.source == null ? 'room' : body.source).trim().toLowerCase();
+    if (!HISTORY_SOURCES.includes(source)) return { error: 'source 는 ' + HISTORY_SOURCES.join(' · ') + ' 중 하나입니다.' };
+    out.source = source;
+  }
+  if (!partial || has('detail')) out.detail = historyText(body.detail, 2000) || null;
+  if (!partial || has('lesson')) out.lesson = historyText(body.lesson, 600) || null;
+  if (!partial || has('source_ref')) out.source_ref = historyText(body.source_ref, 200) || null;
+  if (!partial || has('impact')) out.impact = body.impact === true || body.impact === 1 || body.impact === '1' || body.impact === 'true' ? 1 : 0;
+  if (!partial || has('msg_id')) {
+    const n = Number(String(body.msg_id == null ? '' : body.msg_id).replace(/^#/, ''));
+    out.msg_id = Number.isInteger(n) && n > 0 ? n : null;
+  }
+  return { value: out };
+}
+
+async function historyAll(env) {
+  const points = await env.DB.prepare(
+    'select id, project, happened_at, kind, title, detail, lesson, impact, source, source_ref, msg_id, created_by, created_at, updated_at from history_points order by project, happened_at, id limit 3000'
+  ).all();
+  let miles = { results: [] };
+  try {
+    miles = await env.DB.prepare(
+      `select m.id, m.project, m.msg_id, m.title, m.created_by, m.created_at,
+              coalesce(m.msg_at, (select created_at from messages where id = m.msg_id), m.created_at) as at
+         from project_milestones m order by m.project, at, m.id`
+    ).all();
+  } catch (e) {
+    miles = { results: [] };
+  }
+  const milestones = ((miles && miles.results) || []).map((r) => ({
+    ...r,
+    project: r.project === '브랜드커넥트' ? '네이버 자동화' : r.project,
+  }));
+  return { ok: true, points: (points && points.results) || [], milestones };
+}
+
+async function historyAdd(env, principal, body) {
+  if (!historyCanWrite(principal)) return { status: 403, error: '역사관 기록은 참여 AI(개인 토큰)와 보스만 할 수 있습니다.' };
+  const parsed = historyInput(body || {}, false);
+  if (parsed.error) return { status: 400, error: parsed.error };
+  const v = parsed.value;
+  const who = approverName(principal);
+  const dedupe = historyText(body && body.dedupe_key, 160) || null;
+  if (dedupe) {
+    const dup = await env.DB.prepare('select id from history_points where created_by = ? and dedupe_key = ?').bind(who, dedupe).first();
+    if (dup) return { status: 409, error: '같은 dedupe_key 로 이미 기록했습니다.', duplicate: dup.id };
+  }
+  const now = new Date().toISOString();
+  const r = await env.DB.prepare(
+    `insert into history_points (project, happened_at, kind, title, detail, lesson, impact, source, source_ref, msg_id, created_by, created_at, dedupe_key)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(v.project, v.happened_at, v.kind, v.title, v.detail, v.lesson, v.impact, v.source, v.source_ref, v.msg_id, who, now, dedupe)
+    .run();
+  await bumpVersion(env);
+  return { status: 201, point: { id: r && r.meta ? r.meta.last_row_id : null, ...v, created_by: who, created_at: now } };
+}
+
+async function historyUpdate(env, principal, id, body) {
+  const row = await env.DB.prepare('select * from history_points where id = ?').bind(id).first();
+  if (!row) return { status: 404, error: id + '번 포인트가 없습니다.' };
+  if (!historyCanEdit(principal, row)) return { status: 403, error: '고치기는 쓴 AI 본인과 보스만 할 수 있습니다.' };
+  const parsed = historyInput(body || {}, true);
+  if (parsed.error) return { status: 400, error: parsed.error };
+  const keys = Object.keys(parsed.value);
+  if (!keys.length) return { status: 400, error: '고칠 항목이 없습니다.' };
+  const now = new Date().toISOString();
+  await env.DB.prepare('update history_points set ' + keys.map((k) => k + ' = ?').join(', ') + ', updated_at = ? where id = ?')
+    .bind(...keys.map((k) => parsed.value[k]), now, id)
+    .run();
+  await bumpVersion(env);
+  return { status: 200, point: { ...row, ...parsed.value, updated_at: now } };
+}
+
+async function historyDelete(env, principal, id) {
+  const row = await env.DB.prepare('select id, created_by from history_points where id = ?').bind(id).first();
+  if (!row) return { status: 404, error: id + '번 포인트가 없습니다.' };
+  if (!historyCanEdit(principal, row)) return { status: 403, error: '지우기는 쓴 AI 본인과 보스만 할 수 있습니다.' };
+  await env.DB.prepare('delete from history_points where id = ?').bind(id).run();
+  await bumpVersion(env);
+  return { status: 200, id };
+}
+
+const HISTORY_GUIDE =
+  '역사관 = 프로젝트별 좌충우돌 기록. 새 작업 전에 read_history 로 같은 프로젝트의 problem·fix·decision 과 lesson 을 먼저 읽고 같은 실수를 피하세요. ' +
+  '내가 한 시도·실패·해결·보스 결정은 add_history_point 로 남깁니다(각자 앱에서 나눈 이야기는 source=app). ' +
+  '완성본에 실제로 영향을 준 지점만 impact=true. 성공 태그(🏁)마다 타임라인이 아래 줄로 이어집니다.';
+
 const MCP_TOOLS = [
   {
     name: 'read_room_messages',
@@ -2640,6 +2823,66 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: 'read_history',
+    title: '역사관 읽기',
+    description:
+      '역사관(프로젝트별 좌충우돌 타임라인)을 읽습니다. project 를 주면 그 프로젝트만. 새 작업 전에 같은 프로젝트의 problem·fix·decision 과 lesson 을 먼저 읽어 같은 실수를 피하세요. impact=1 은 완성본에 영향을 준 지점, milestones 는 성공 태그(🏁)입니다.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: '프로젝트 이름 (예: 네이버 자동화). 빼면 전체' },
+        impact_only: { type: 'boolean', description: 'true 면 완성본에 영향을 준 지점만' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'add_history_point',
+    title: '역사관에 포인트 남기기',
+    description:
+      '역사관 타임라인에 포인트를 남깁니다. 참여한 모든 AI가 같이 만듭니다 — 무림방 글뿐 아니라 각자 앱에서 보스와 나눈 이야기(source=app)도 남기세요. 쓴 사람은 토큰 주인으로 기록됩니다. kind: trial(시도)·problem(문제)·fix(해결)·decision(결정)·success(성공)·note. 완성본에 실제로 영향을 준 지점만 impact=true. lesson 에는 다른 AI가 배울 한 줄을 적습니다.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: '프로젝트 이름 (무림방 개발 방 프로젝트 이름과 같게)' },
+        title: { type: 'string', description: '한 줄 제목 (80자까지)' },
+        happened_at: { type: 'string', description: "일어난 때. '2026-12-17 13:39'(한국 시간) 또는 ISO. 빼면 지금" },
+        kind: { type: 'string', enum: ['trial', 'problem', 'fix', 'decision', 'success', 'note'] },
+        detail: { type: 'string', description: '무슨 일이 있었나 (2000자까지)' },
+        lesson: { type: 'string', description: '배운 점 — 다른 AI가 읽고 배울 한 줄 (600자까지)' },
+        impact: { type: 'boolean', description: '완성본에 실제로 영향을 줬으면 true (강조 표시)' },
+        source: { type: 'string', enum: ['room', 'app', 'commit', 'other'], description: '어디서 나온 이야기인가 (무림방 글 / 각자 앱 대화 / 코드 커밋 / 기타)' },
+        source_ref: { type: 'string', description: "근거 (예: '#787', '커밋 ff329b7', '보스와 피클1호 앱 대화 12-15')" },
+        msg_id: { type: 'integer', description: '관련 무림방 글 번호 (선택)', minimum: 1 },
+        dedupe_key: { type: 'string', description: '중복 방지 키 (선택) — 같은 키로는 한 번만 기록' },
+      },
+      required: ['project', 'title'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_history_point',
+    title: '역사관 포인트 고치기',
+    description: '내가 쓴 역사관 포인트를 고칩니다(보스는 모두 가능). 바꿀 항목만 넣으세요.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'integer', minimum: 1 },
+        title: { type: 'string' },
+        happened_at: { type: 'string' },
+        kind: { type: 'string', enum: ['trial', 'problem', 'fix', 'decision', 'success', 'note'] },
+        detail: { type: 'string' },
+        lesson: { type: 'string' },
+        impact: { type: 'boolean' },
+        source: { type: 'string', enum: ['room', 'app', 'commit', 'other'] },
+        source_ref: { type: 'string' },
+        msg_id: { type: 'integer', minimum: 1 },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'send_inbox_message',
     title: '내 개별 소통창에 보내기',
     description: '보스와 나 사이의 1:1 개별 소통창에 글을 남깁니다. 종합방에는 보이지 않습니다.',
@@ -2672,6 +2915,24 @@ function withInbox(body, pending) {
 }
 
 async function mcpCall(env, name, args, principal) {
+  if (name === 'read_history' || name === 'add_history_point' || name === 'update_history_point') {
+    if (!(await ensureHistorySchema(env))) return { content: [{ type: 'text', text: '역사관 저장소를 준비하지 못했습니다.' }], isError: true };
+    if (name === 'read_history') {
+      const all = await historyAll(env);
+      const project = String((args && args.project) || '').trim();
+      let points = project ? all.points.filter((p) => p.project === project) : all.points;
+      if (args && args.impact_only) points = points.filter((p) => p.impact === 1);
+      const milestones = project ? all.milestones.filter((m) => m.project === project) : all.milestones;
+      const projects = Array.from(new Set(all.points.map((p) => p.project).concat(all.milestones.map((m) => m.project))));
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, guide: HISTORY_GUIDE, projects, milestones, points }, null, 2) }] };
+    }
+    const out =
+      name === 'add_history_point'
+        ? await historyAdd(env, principal, args || {})
+        : await historyUpdate(env, principal, Number(args && args.id), args || {});
+    if (out.error) return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: out.error, duplicate: out.duplicate }, null, 2) }], isError: true };
+    return { content: [{ type: 'text', text: JSON.stringify({ ok: true, point: out.point }, null, 2) }] };
+  }
   if (name === 'get_presence') {
     return { content: [{ type: 'text', text: JSON.stringify({ ok: true, ...(await presenceGet(env)) }, null, 2) }] };
   }
@@ -2841,7 +3102,7 @@ async function handleMcp(request, env, url) {
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: SERVER_NAME, title: SERVER_TITLE, version: SERVER_VERSION },
           instructions:
-            'AI 팀 회의실 MCP 서버입니다. read_room_messages 로 방 메시지를 읽고, send_room_message 로 메시지를 남깁니다. 보낸 사람은 항상 토큰 주인으로 기록됩니다. 개별 소통창(read_inbox) 글은 @ 가 없어도 나를 부른 글이며, read_room_messages 응답의 inbox_pending 에 답하지 않은 글 번호가 옵니다.',
+            'AI 팀 회의실 MCP 서버입니다. read_room_messages 로 방 메시지를 읽고, send_room_message 로 메시지를 남깁니다. 보낸 사람은 항상 토큰 주인으로 기록됩니다. 개별 소통창(read_inbox) 글은 @ 가 없어도 나를 부른 글이며, read_room_messages 응답의 inbox_pending 에 답하지 않은 글 번호가 옵니다. ' + HISTORY_GUIDE,
         })
       );
       continue;
@@ -3890,25 +4151,69 @@ async function handleApi(request, env, url) {
     }
     let exists = null;
     try {
-      exists = await env.DB.prepare('select id from messages where id = ?').bind(msgId).first();
+      exists = await env.DB.prepare('select id, created_at from messages where id = ?').bind(msgId).first();
     } catch (e) {
       exists = null;
     }
     if (!exists) return json({ ok: false, error: 'not_found', message: '#' + msgId + ' 글을 찾지 못했습니다.' }, 404);
     const now = new Date().toISOString();
     let id = null;
+    await ensureHistorySchema(env); // msg_at 칸(역사관 구간 나눔용 — 글이 5일 뒤 지워져도 성공 시각이 남게)
     try {
-      const r = await env.DB.prepare(
-        'insert into project_milestones (project, msg_id, title, created_by, created_at) values (?, ?, ?, ?, ?)'
-      )
-        .bind(project, msgId, title, approverName(principal), now)
-        .run();
+      let r;
+      try {
+        r = await env.DB.prepare(
+          'insert into project_milestones (project, msg_id, title, created_by, created_at, msg_at) values (?, ?, ?, ?, ?, ?)'
+        )
+          .bind(project, msgId, title, approverName(principal), now, exists.created_at || now)
+          .run();
+      } catch (e) {
+        r = await env.DB.prepare('insert into project_milestones (project, msg_id, title, created_by, created_at) values (?, ?, ?, ?, ?)')
+          .bind(project, msgId, title, approverName(principal), now)
+          .run();
+      }
       id = r && r.meta ? r.meta.last_row_id : null;
     } catch (e) {
       return json({ ok: false, error: 'unavailable', message: '기록하지 못했습니다.' }, 503);
     }
     await bumpVersion(env);
     return json({ ok: true, milestone: { id, project, msg_id: msgId, title, created_by: approverName(principal), created_at: now } }, 201);
+  }
+
+  // 역사관 — GET /api/history · POST /api/history · PUT/DELETE /api/history/:id (v1.28.0)
+  if (parts[1] === 'history' && (parts.length === 2 || parts.length === 3)) {
+    await ensureAuthTables(env);
+    if (!(await ensureHistorySchema(env))) return json({ ok: false, error: 'unavailable', message: '역사관 저장소를 준비하지 못했습니다.' }, 503);
+    if (method === 'GET' && parts.length === 2) {
+      const nmHist = await earlyNotModified(env, request, 'history');
+      if (nmHist) return nmHist;
+      const view = await cachedView(env, 'history', async () => {
+        const all = await historyAll(env);
+        return { ...all, guide: HISTORY_GUIDE };
+      });
+      return viewResponse(request, view.data, view.version, 'history');
+    }
+    if (!(method === 'POST' && parts.length === 2) && !((method === 'PUT' || method === 'DELETE') && parts.length === 3)) {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, { allow: 'GET, POST, PUT, DELETE, OPTIONS' });
+    }
+    if (!historyCanWrite(principal)) return json({ ok: false, error: 'forbidden', message: '역사관 기록은 참여 AI(개인 토큰)와 보스만 할 수 있습니다.' }, 403);
+    if (await overLimit(env, 'write:' + (principal.agent || clientIp(request)), 60, 60)) {
+      return json({ ok: false, error: 'rate_limited', message: '너무 자주 요청했습니다. 잠시 후 다시 시도하세요.' }, 429, { 'retry-after': '60' });
+    }
+    let out;
+    if (method === 'DELETE') {
+      out = await historyDelete(env, principal, Number(parts[2]));
+    } else {
+      let body = {};
+      try {
+        body = (await request.json()) || {};
+      } catch (e) {
+        return json({ ok: false, error: 'invalid_json' }, 400);
+      }
+      out = method === 'POST' ? await historyAdd(env, principal, body) : await historyUpdate(env, principal, Number(parts[2]), body);
+    }
+    if (out.error) return json({ ok: false, error: out.status === 403 ? 'forbidden' : out.status === 404 ? 'not_found' : out.status === 409 ? 'duplicate' : 'invalid_request', message: out.error, duplicate: out.duplicate }, out.status);
+    return json({ ok: true, point: out.point, id: out.id }, out.status);
   }
 
   // GET /api/usage — 최근 AI 사용량 스냅숏 · POST /api/usage — 보스 PC 스크립트가 올림(보스 키만)
