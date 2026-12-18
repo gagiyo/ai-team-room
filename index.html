@@ -388,6 +388,12 @@
   .dmview .dmcomp textarea{flex:1;resize:none;min-height:40px;max-height:140px;background:#10141b;border:1px solid #2f3746;border-radius:12px;color:var(--text);padding:9px 11px;font:inherit;font-size:14px}
   .dmview .dmcomp button{flex:0 0 auto;background:#2dd4bf;color:#062a25;border:0;border-radius:12px;padding:0 16px;font-weight:700;cursor:pointer}
   .dmview .dmcomp button:disabled{opacity:.5;cursor:default}
+  /* PC만: 개별 소통창 입력창 크기 조절(세로 드래그) + 내용에 맞춘 자동 확장 (v1.29.2, 보스 #42661). 모바일(<=760px)은 기존 그대로 */
+  @media (min-width:761px){
+    .dmview .dmcomp{align-items:flex-end}
+    .dmview .dmcomp textarea{resize:vertical;min-height:44px;max-height:min(60vh, 520px);overflow-y:auto}
+    .dmview .dmcomp button{height:40px}
+  }
   .panel header b{font-size:15.5px}
   .panel header small{color:var(--muted);font-size:11.5px;margin-left:auto}
   .panel header button{background:transparent;border:0;color:var(--muted);font-size:22px;line-height:1}
@@ -2053,6 +2059,7 @@
       (avSrc ? '<img src="' + esc(avSrc) + '" alt="" onerror="this.remove()">' : '');
     elDmList.innerHTML = '<div class="dmempty">불러오는 중…</div>';
     elDmInput.value = '';
+    resetDmInputHeight();
     elDmInput.placeholder = agent + '에게 보내기 (@ 없이도 바로 호출)…';
     // 멤버 상태 패널은 닫지 않고, 그 옆에 추가 팝업으로 연다(PC). 휴대폰은 아래 반쪽 창.
     placeDm();
@@ -2132,6 +2139,7 @@
     var key = 'dm:' + d.agent + ':' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     api('/api/inbox/' + encodeURIComponent(d.agent), {method:'POST', body: JSON.stringify({content: text, dedupe_key: key})}).then(function(r){
       elDmInput.value = '';
+      resetDmInputHeight();
       if (r && r.message && state.dm.agent === d.agent){
         d.messages.push(r.message);
         d.latest = r.message.id;
@@ -2146,6 +2154,37 @@
   elDmSend.addEventListener('click', sendDm);
   elDmInput.addEventListener('keydown', function(e){
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); sendDm(); }
+  });
+  /* PC만: 개별 소통창 입력창 높이 자동 조절 (v1.29.2, 보스 #42661)
+     - 마우스로 직접 늘린 높이(dmInputManualH)는 유지하고, 내용(scrollHeight)이 더 크면 최대 min(화면높이*0.45, 360)까지 늘린다.
+     - 직접 고정하지 않았으면 내용이 줄 때 같이 줄어든다. 모바일(window.innerWidth<=760)에서는 아무것도 하지 않는다. */
+  var dmInputManualH = 0, dmInputAutoH = 0;
+  function dmInputIsPc(){ return window.innerWidth > 760; }
+  function resetDmInputHeight(){
+    dmInputManualH = 0; dmInputAutoH = 0;
+    elDmInput.style.height = '';
+  }
+  function resizeDmInput(){
+    if (!dmInputIsPc()) return;
+    var cur = parseInt(elDmInput.style.height, 10) || 0;
+    if (cur && cur !== dmInputAutoH){ dmInputManualH = cur; dmInputAutoH = cur; }
+    var cap = Math.round(Math.min(window.innerHeight * 0.45, 360));
+    var cs = window.getComputedStyle(elDmInput);
+    var border = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+    var prev = elDmInput.style.height;
+    elDmInput.style.height = 'auto';
+    var contentH = Math.ceil(elDmInput.scrollHeight + border);
+    elDmInput.style.height = prev;
+    var h = dmInputManualH ? Math.max(dmInputManualH, Math.min(contentH, cap))
+                           : Math.max(44, Math.min(contentH, cap));
+    dmInputAutoH = h;
+    elDmInput.style.height = h + 'px';
+  }
+  elDmInput.addEventListener('input', resizeDmInput);
+  elDmInput.addEventListener('pointerup', function(){
+    if (!dmInputIsPc()) return;
+    var h = parseInt(elDmInput.style.height, 10) || 0;
+    if (h && h !== dmInputAutoH){ dmInputManualH = h; dmInputAutoH = h; }
   });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !elDm.hidden) closeDm(); });
   function openMembers(){
