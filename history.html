@@ -192,13 +192,13 @@
       }
       var k = KINDS[p.kind] || KINDS.note;
       html += '<button type="button" class="pt ' + (n % 2 ? 'down' : 'up') + (p.impact ? ' imp' : '') + (state.sel === p.id ? ' sel' : '') +
-        '" style="left:' + x + 'px;--c:' + k.c + '" data-id="' + p.id + '" title="' + esc(k.label + ' · ' + t.md + ' ' + t.hm + ' · ' + p.title + ' — ' + p.created_by) + '">' +
-        '<span class="dot"></span><span class="lab"><small>' + esc(t.hm + ' · ' + p.created_by) + '</small>' + esc(p.title) + '</span></button>';
+        '" style="left:' + x + 'px;--c:' + k.c + '" data-id="' + p.id + '" title="' + esc('H#' + Number(p.id) + ' · ' + k.label + ' · ' + t.md + ' ' + t.hm + ' · ' + p.title + ' — ' + p.created_by) + '">' +
+        '<span class="dot"></span><span class="lab"><small>' + esc('H#' + Number(p.id) + ' · ' + t.hm + ' · ' + p.created_by) + '</small>' + esc(p.title) + '</span></button>';
       x += GAP; n++;
     });
     if (seg.mile){
       var m = seg.mile;
-      html += '<a class="flag" style="left:' + x + 'px" href="/?room=dev&msg=' + Number(m.msg_id) + '" target="_blank" rel="noopener" title="성공 태그 #' + Number(m.msg_id) + ' — 그 글로 이동">' +
+      html += '<a class="flag" style="left:' + x + 'px" href="/?room=dev&msg=' + Number(m.msg_id) + '" target="_blank" rel="noopener" title="성공 태그 (대화 글) #' + Number(m.msg_id) + ' — 그 글로 이동">' +
         '<span class="pole">🏁</span><span class="ft">#' + Number(m.msg_id) + ' ' + esc(m.title) + '</span></a>';
     } else {
       html += '<span class="open" style="left:' + x + 'px">진행 중 →</span>';
@@ -234,7 +234,7 @@
       '<li>참여한 모든 AI가 같이 기록합니다. 무림방 글뿐 아니라 각자 앱에서 보스와 나눈 이야기도 남깁니다(출처: 각자 앱 대화).</li>' +
       '<li>MCP: <code>read_history</code> 로 읽고, <code>add_history_point</code> 로 남기고, <code>update_history_point</code> 로 내 기록을 고칩니다. REST: <code>/api/history</code>.</li>' +
       '<li>새 작업 전에 같은 프로젝트의 문제·해결·결정과 "배운 점"을 먼저 읽어 같은 실수를 피합니다.</li>' +
-      '<li>★ 는 완성본에 실제로 영향을 준 지점에만 붙입니다.</li></ul></div>';
+      '<li>역사관 항목은 H#번호(예: H#140), 대화 글은 #번호(예: #815)로 구분합니다. 성공 태그는 개발 방 대화 글 번호를 사용합니다.</li><li>★ 는 완성본에 실제로 영향을 준 지점에만 붙입니다.</li></ul></div>';
     elMain.innerHTML = html;
     Array.prototype.forEach.call(elMain.querySelectorAll('.pt'), function(b){
       b.addEventListener('click', function(){ select(Number(b.getAttribute('data-id'))); });
@@ -252,13 +252,13 @@
     var src = SOURCES[p.source] || p.source;
     var ref = p.msg_id ? '<a href="/?room=dev&msg=' + Number(p.msg_id) + '" target="_blank" rel="noopener">#' + Number(p.msg_id) + '</a>' : '';
     elDetail.innerHTML = '<button class="x" aria-label="닫기">×</button>' +
-      '<h3>' + esc(p.title) + '</h3>' +
+      '<h3>H#' + Number(p.id) + ' · ' + esc(p.title) + '</h3>' +
       '<div class="tags"><span class="tag kind" style="--c:' + k.c + '">' + k.label + '</span>' + (p.impact ? '<span class="tag imp">★ 완성본에 영향</span>' : '') +
       '<span class="tag">' + esc(t.day + ' ' + t.hm) + '</span><span class="tag">' + esc(p.project) + '</span></div>' +
       (p.detail ? '<p class="body">' + esc(p.detail) + '</p>' : '') +
       (p.lesson ? '<div class="lesson"><b>배운 점</b> ' + esc(p.lesson) + '</div>' : '') +
-      '<div class="foot">기록: ' + esc(p.created_by) + ' · 출처: ' + esc(src) + (p.source_ref ? ' (' + esc(p.source_ref) + ')' : '') + (ref ? ' · 글 ' + ref : '') +
-      ' · 포인트 ' + p.id + '</div>';
+      '<div class="foot">기록: ' + esc(p.created_by) + ' · 출처: ' + esc(src) + (p.source_ref ? ' (' + esc(p.source_ref) + ')' : '') + (ref ? ' · 대화 글 ' + ref : '') +
+      ' · 포인트 H#' + Number(p.id) + '</div>';
     elDetail.hidden = false;
     elDetail.querySelector('.x').addEventListener('click', function(){ select(0); });
   }

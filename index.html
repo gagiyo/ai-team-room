@@ -1668,25 +1668,27 @@
     if (!list.length) html += '<div class="pmempty">아직 기록 없음</div>';
     list.forEach(function(m){
       html += '<div class="pmitem">' +
-        '<button type="button" class="pmgo" data-mile-msg="' + Number(m.msg_id) + '" title="#' + Number(m.msg_id) + ' 글로 이동 · ' + esc(kstFull(m.created_at)) + ' 기록">' +
+        '<button type="button" class="pmgo" data-mile-msg="' + Number(m.msg_id) + '" title="대화 글 #' + Number(m.msg_id) + ' 글로 이동 · ' + esc(kstFull(m.created_at)) + ' 기록">' +
         '<span class="pmid">#' + Number(m.msg_id) + '</span><span class="pmt">' + esc(m.title) + '</span></button>' +
         (state.canApprove ? '<button type="button" class="pmdel" data-mile-del="' + Number(m.id) + '" title="이 성공 태그 지우기" aria-label="지우기">×</button>' : '') +
         '</div>';
     });
     if (state.canApprove){
       html += '<form class="pmform" data-mile-form="' + esc(name) + '" autocomplete="off">' +
-        '<input class="pmnum" name="msg" inputmode="numeric" placeholder="#번호" aria-label="성공 태그 번호(글 번호)" required>' +
+        '<input class="pmnum" name="msg" inputmode="numeric" placeholder="#815" aria-label="성공 태그 대화 글 번호(예: #815, 역사관 H#번호는 불가)" required>' +
         '<input class="pmtitle" name="title" maxlength="' + MILESTONE_TITLE_MAX + '" placeholder="제목(10자)" aria-label="짧은 제목(10자 이내)" required>' +
         '<button type="submit" class="pmadd" title="성공 태그 추가">＋</button>' +
-        '</form>';
+        '</form><div class="pmempty">대화 글 #815 · 역사관 H#140 (입력 불가)</div>';
     }
     html += '<a class="pmhist" href="/history#p=' + encodeURIComponent(name) + '" target="_blank" rel="noopener" title="이 프로젝트의 좌충우돌 타임라인">🏛 역사관에서 보기</a>';
     return html + '</div>';
   }
   function addMilestone(name, form){
-    var num = String(form.elements.msg.value || '').replace(/^#/, '').trim();
+    var raw = String(form.elements.msg.value || '').trim();
+    if (/^H\s*#/i.test(raw)){ setStatus(false, 'H#는 역사관 항목 번호입니다. 성공 태그는 개발 방 대화 글 #번호를 입력해 주세요'); return; }
+    var num = raw.replace(/^#/, '').trim();
     var title = String(form.elements.title.value || '').replace(/\s+/g, ' ').trim();
-    if (!/^[0-9]+$/.test(num)){ setStatus(false, '성공 태그 번호는 글 번호(숫자)로 넣어 주세요'); return; }
+    if (!/^[0-9]+$/.test(num)){ setStatus(false, '성공 태그는 개발 방 대화 글 번호(예: #815)로 넣어 주세요'); return; }
     if (!title){ setStatus(false, '짧은 제목을 넣어 주세요'); return; }
     if (Array.from(title).length > MILESTONE_TITLE_MAX){ setStatus(false, '짧은 제목은 10자 이내입니다'); return; }
     var btn = form.querySelector('.pmadd');
