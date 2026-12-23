@@ -75,7 +75,7 @@ PROJECT_DECLS = "\n".join(
 )
 PROJECT_FUNCS = "\n".join(
     extract_function(HTML, n)
-    for n in ("normText", "projectNames", "projectTerms", "projectOf", "projectCounts",
+    for n in ("normText", "projectNames", "projectTerms", "projectInText", "messageById", "projectOf", "projectCounts",
               "projectLabel", "isProjectFilterActive", "matchProject", "hslToHex", "roomColor")
 )
 
@@ -109,8 +109,8 @@ var dst = newMessagesOnly(src);
 ok('dedupe: 원본 목록 불변', src.length === 2 && dst.length === 2 && src !== dst, 'src ' + src.length);
 
 // ---------------- 프로젝트 목록 · 분류 ----------------
-ok('project: 설정 순서 그대로 5개',
-   JSON.stringify(projectNames()) === JSON.stringify(['무림AI 컴퍼니','사이즈핏','스크랩박스','네이버 자동화','호스텔']),
+ok('project: 설정 순서 그대로 6개',
+   JSON.stringify(projectNames()) === JSON.stringify(['무림AI 컴퍼니','사이즈핏','스크랩박스','네이버 자동화','ebook','호스텔']),
    JSON.stringify(projectNames()));
 // v1.11.1 — 묶음은 3개 그대로 두고 소속만 옮겼다(빈 묶음은 화면에서 건너뛴다)
 ok('project: 분류 묶음 3개 유지',
@@ -118,7 +118,7 @@ ok('project: 분류 묶음 3개 유지',
    JSON.stringify(PROJECTS.map(function(g){ return g.grp; })));
 ok('project: 사이즈핏·스크랩박스는 완료·수정 중',
    JSON.stringify(PROJECTS[0].names) === JSON.stringify(['무림AI 컴퍼니','사이즈핏','스크랩박스']) &&
-   JSON.stringify(PROJECTS[1].names) === JSON.stringify(['네이버 자동화']) &&
+   JSON.stringify(PROJECTS[1].names) === JSON.stringify(['네이버 자동화','ebook']) &&
    JSON.stringify(PROJECTS[2].names) === JSON.stringify(['호스텔']),
    JSON.stringify(PROJECTS));
 ok('project: 이름이 글에 있으면 그 프로젝트', projectOf({content:'사이즈핏 배포 끝났습니다'}) === '사이즈핏', projectOf({content:'사이즈핏 배포 끝났습니다'}));
@@ -213,7 +213,7 @@ source_checks = [
     ("projects: 고른 값 기억", has("localStorage.setItem(PROJECT_KEY") and has("localStorage.getItem(PROJECT_KEY)")),
     ("projects: 필터 칩", has('id="fProject"')),
     # v1.11.1 — 분류 수정
-    ("projects: 빈 묶음은 건너뜀", has("if (!g || !g.names || !g.names.length) return;")),
+    ("projects: 빈 묶음은 건너뜀", has("if (!list || !list.length) return; // 빈 단계는 제목만 남기지 않고 건너뛴다")),
     # v1.11.0 — 방 색
     ("color: ROOM_COLORS + --room", has("var ROOM_COLORS = {") and has("setProperty('--room'")),
     ("color: switchRoom 에서 적용", has("applyRoomColor(slug);")),

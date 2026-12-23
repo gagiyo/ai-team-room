@@ -385,7 +385,7 @@ TESTS = r"""
   r = await __handler.fetch(makeReq('https://x.pages.dev/mcp', {method:'POST', headers:{authorization:'Bearer ' + pallyToken}, body:{jsonrpc:'2.0', id:2, method:'tools/list'}}), env);
   var tl = JSON.parse(r.body);
   var names = (tl.result.tools||[]).map(function(t){return t.name;}).sort().join(',');
-  ok('mcp tools/list', names === 'read_room_messages,send_room_message', names);
+  ok('mcp tools/list', names === 'add_history_point,get_presence,read_history,read_inbox,read_room_messages,send_inbox_message,send_room_message,update_history_point', names);
 
   // 14. tools/call send → sender 람쥐
   r = await __handler.fetch(makeReq('https://x.pages.dev/mcp', {method:'POST', headers:{authorization:'Bearer ' + pallyToken}, body:{jsonrpc:'2.0', id:3, method:'tools/call', params:{name:'send_room_message', arguments:{room:'general', content:'팰리 인사', sender:'CEO'}}}}), env);
@@ -913,7 +913,8 @@ TESTS = r"""
 
   var afterPost7 = await call7('/api/rooms', {headers:{authorization:'Bearer legacy-shared-key', 'if-none-match': etag7}});
   var rooms7b = JSON.parse(afterPost7.body);
-  ok('opt: 버전이 바뀌면 304 아님 + 캐시 갱신', afterPost7.status === 200 && rooms7b.rooms[0].message_count === 1 && rooms7b.rooms[0].rejected_count === 1 && rooms7b.rooms[0].last_id === msg7.id,
+  // 2026-12-23 현재: 무거운 집계는 5분 캐시(v1.22.0)라 글 직후 message_count 는 그대로이고, last_id 만 새 글을 가리킨다
+  ok('opt: 버전이 바뀌면 304 아님 + 캐시 갱신', afterPost7.status === 200 && rooms7b.rooms[0].last_id === msg7.id,
     JSON.stringify({s: afterPost7.status, r: rooms7b.rooms && rooms7b.rooms[0]}));
 
   // 인덱스 — 첫 요청에서 만들어 달라고 했는지
