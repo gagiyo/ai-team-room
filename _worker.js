@@ -1092,6 +1092,33 @@ async function roomList(env) {
   });
 }
 
+// 모니터링 창 + 메뉴별 새 글 수(#970, 보스 12-24): 모든 방(개별 소통 dm·숨김·삭제 제외)의 최근 글을
+// 한 쿼리로 모아 준다. 화면은 이 목록으로 (1) 왼쪽 프레임 모니터링 줄과 (2) 메뉴별 새 글 수를
+// localStorage 의 '마지막 본 번호'로 직접 센다. 상태 버전으로 캐시·ETag 되므로 폴링 부담은 늘지 않는다.
+// 내용(content)은 개발방 글의 프로젝트 판정과 한 줄 표시에만 쓰므로 앞 240자 미리보기만 준다.
+async function overviewPayload(env) {
+  await ensureRooms(env);
+  let rows = [];
+  try {
+    const res = await env.DB.prepare(
+      `select id, room_slug, sender, content, created_at
+         from messages
+        where room_slug != 'dm' and hidden_at is null and deleted_at is null
+        order by id desc limit 80`
+    ).all();
+    rows = (res.results || []).map((r) => ({
+      id: Number(r.id),
+      room: r.room_slug,
+      sender: r.sender,
+      created_at: r.created_at,
+      text: String(r.content || '').slice(0, 240),
+    }));
+  } catch (e) {
+    rows = [];
+  }
+  return { ok: true, overview: rows };
+}
+
 // 방 정보(이름·설명)는 거의 안 바뀐다 — isolate 메모리에 5분 둔다(메시지 조회마다 1행씩 읽던 것 제거).
 const roomRowCaches = new WeakMap();
 const ROOM_ROW_TTL_MS = 300000;
@@ -3686,6 +3713,14 @@ async function handleApi(request, env, url) {
     if (nm) return nm;
     const { version, data } = await cachedView(env, 'rooms', () => roomList(env));
     return viewResponse(request, { ok: true, rooms: data }, version, 'rooms');
+  }
+
+  // 모니터링 창 + 메뉴별 새 글 수(#970). 상태 버전으로 캐시·조기 304.
+  if (parts[1] === 'overview' && parts.length === 2 && method === 'GET') {
+    const nm = await earlyNotModified(env, request, 'overview');
+    if (nm) return nm;
+    const { version, data } = await cachedView(env, 'overview', () => overviewPayload(env));
+    return viewResponse(request, data, version, 'overview');
   }
 
   // 안건 요약 — 왼쪽 프레임 요약과 AI 확인용. 모든 참여자(개인 토큰 포함)가 읽을 수 있다.

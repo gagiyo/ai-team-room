@@ -80,6 +80,8 @@ function makeEnv(){
         var pr = preds[p].replace(/\s+/g, ' ').trim();
         var v;
         if (/^(m\.)?room_slug = \?$/.test(pr)) { v = params[i++]; rows = rows.filter(function(r){ return r.room_slug === v; }); }
+        else if (/^(m\.)?room_slug != '([^']*)'$/.test(pr)) { v = pr.match(/!= '([^']*)'/)[1]; rows = rows.filter(function(r){ return r.room_slug !== v; }); }
+        else if (/^(m\.)?deleted_at is null$/.test(pr)) rows = rows.filter(function(r){ return !r.deleted_at; });
         else if (/^(m\.)?id = \?$/.test(pr)) { v = params[i++]; rows = rows.filter(function(r){ return r.id === v; }); }
         else if (/^(m\.)?id > \?$/.test(pr)) { v = params[i++]; rows = rows.filter(function(r){ return r.id > v; }); }
         else if (/^(m\.)?id < \?$/.test(pr)) { v = params[i++]; rows = rows.filter(function(r){ return r.id < v; }); }
@@ -974,6 +976,18 @@ TESTS = r"""
   };
   var noMeta8 = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms', {headers:{authorization:'Bearer legacy-shared-key'}}), env8);
   ok('opt: app_meta 없어도 동작', noMeta8.status === 200 && JSON.parse(noMeta8.body).rooms.length === 2 && !noMeta8.headers.etag, noMeta8.status);
+
+  // --- /api/overview (#970 모니터링 창 + 메뉴별 새 글 수 토대, 보스 12-24) ---
+  var envOv = makeEnv();
+  async function callOv(path, opts){ return __handler.fetch(makeReq('https://x.pages.dev'+path, opts||{}), envOv); }
+  await callOv('/api/rooms/general/messages', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{sender:'보스', content:'종합방 글1'}});
+  await callOv('/api/rooms/insurance/messages', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{sender:'보스', content:'보험방 글1'}});
+  var ov1 = await callOv('/api/overview', {headers:{'x-room-key':'room-pass'}});
+  var ovj = JSON.parse(ov1.body);
+  ok('overview: ok + 최신순 배열', ov1.status===200 && ovj.ok===true && Array.isArray(ovj.overview) && ovj.overview.length===2 && ovj.overview[0].id > ovj.overview[1].id, ov1.status + ' n=' + (ovj.overview||[]).length);
+  ok('overview: 방·보낸사람·미리보기 포함', !!(ovj.overview[0].room && ovj.overview[0].sender && typeof ovj.overview[0].text === 'string'), JSON.stringify(ovj.overview[0]||{}).slice(0,90));
+  ok('overview: 두 방 모두 포함', ovj.overview.map(function(o){return o.room;}).sort().join(',') === 'general,insurance', ovj.overview.map(function(o){return o.room;}).join(','));
+  ok('overview: ETag 304', (await callOv('/api/overview', {headers:{'x-room-key':'room-pass','if-none-match': ov1.headers.etag}})).status === 304, ov1.headers.etag);
 
   globalThis.__out = out;
 })().catch(function(e){ globalThis.__out = [{name:'EXCEPTION', ok:false, extra:String((e && e.stack) || e)}]; });
