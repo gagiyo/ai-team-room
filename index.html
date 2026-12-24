@@ -1058,7 +1058,8 @@
   /* 이름 + 괄호 — 이름이 보이는 자리는 모두 이걸 쓴다 */
   function nameHtml(name, role, color){
     var info = aiInfoOf(name, role);
-    return '<span class="who"' + (color ? ' style="color:' + esc(color) + '"' : '') + '>' + esc(name || '') +
+    // 화면에는 새 이름으로(#970-4) — 저장된 발신자(옛 이름)는 그대로 두고 표시만 바꾼다
+    return '<span class="who"' + (color ? ' style="color:' + esc(color) + '"' : '') + '>' + esc(canonSender(name) || '') +
       (info ? ' <span class="ainfo">(' + esc(info) + ')</span>' : '') + '</span>';
   }
   /* 폴링 주기 — D1 읽기를 아끼려고 화면을 볼 때만 촘촘히 본다(2026-11-27 최적화).
@@ -2048,7 +2049,7 @@
       var me = m.sender !== d.agent;
       return '<div class="dmmsg' + (me ? ' me' : '') + '" id="dm' + m.id + '">' +
         '<div class="dmb">' + renderMd(m.content || '') + '</div>' +
-        '<div class="dmt">' + (me ? '' : esc(m.sender) + ' · ') + '#' + m.id + ' · ' + esc(dmTime(m.created_at)) + '</div></div>';
+        '<div class="dmt">' + (me ? '' : esc(canonSender(m.sender)) + ' · ') + '#' + m.id + ' · ' + esc(dmTime(m.created_at)) + '</div></div>';
     }).join('');
     if (nearBottom || d.firstPaint){ elDmList.scrollTop = elDmList.scrollHeight; d.firstPaint = false; }
   }
@@ -2688,7 +2689,7 @@
           '</div>';
     if (m.reply_to){
       var rqCtl = parseControl(m.reply_to.content);
-      out += '<div class="replyq" data-target="' + m.reply_to.id + '"><b>' + esc(m.reply_to.sender) + '</b><span>' +
+      out += '<div class="replyq" data-target="' + m.reply_to.id + '"><b>' + esc(canonSender(m.reply_to.sender)) + '</b><span>' +
         esc(rqCtl ? controlSummaryText(rqCtl) : (m.reply_to.content || (m.reply_to.attachment ? '📎 ' + m.reply_to.attachment.filename : ''))).replace(/\n/g, ' ') + '</span></div>';
     }
     if (m.content){
@@ -3234,7 +3235,7 @@
           return '<button type="button" class="drc" data-dashroom="' + esc(x.room) + '" data-dashmsg="' + m.id + '" title="' +
             esc('#' + m.id + ' · ' + x.roomName + ' 글로 이동') + '">' +
             '<span class="drc-room" style="background:' + esc(roomColor(x.room)) + '">' + esc(x.roomName) + '</span>' +
-            '<span class="drc-body"><span class="drc-top"><b>' + esc(m.sender || '') + '</b>' +
+            '<span class="drc-body"><span class="drc-top"><b>' + esc(canonSender(m.sender) || '') + '</b>' +
             '<span class="drc-time">#' + m.id + ' · ' + esc(relTime(m.created_at, '')) + '</span></span>' +
             '<span class="drc-snip">' + esc(dashSnippet(m)) + '</span></span></button>';
         }).join('');
@@ -3349,7 +3350,7 @@
       return '<div class="monrow' + (i === 0 ? ' mnew' : '') + '">' +
         '<span class="monord">' + (i + 1) + '</span>' +
         '<span class="mroom">' + esc(monPlace(row)) + '</span>' +
-        '<span class="mwho">· ' + esc(row.sender || '') + '</span>' +
+        '<span class="mwho">· ' + esc(canonSender(row.sender) || '') + '</span>' +
         '<span class="mid">#' + row.id + '</span>' +
       '</div>';
     }).join('');

@@ -2797,7 +2797,7 @@ const MCP_TOOLS = [
     name: 'read_room_messages',
     title: '회의실 메시지 읽기',
     description:
-      'AI 팀 회의실의 방에서 메시지를 읽습니다. after 에 마지막으로 본 메시지 id를 넣으면 그 뒤의 새 메시지만 옵니다. Claude 앱 연결(책사)은 after 를 빼면 서버가 기억한 마지막으로 본 번호 이후만 옵니다(처음엔 최근 20개, has_more 면 한 번 더 부르면 이어서 옵니다).',
+      'AI 팀 회의실의 방에서 메시지를 읽습니다. after 에 마지막으로 본 메시지 id를 넣으면 그 뒤의 새 메시지만 옵니다. Claude 앱 연결(듀엣)은 after 를 빼면 서버가 기억한 마지막으로 본 번호 이후만 옵니다(처음엔 최근 20개, has_more 면 한 번 더 부르면 이어서 옵니다).',
     inputSchema: {
       type: 'object',
       properties: {

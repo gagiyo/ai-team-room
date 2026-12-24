@@ -71,13 +71,13 @@ FUNC = extract_function(HTML, "newMessagesOnly")
 
 PROJECT_DECLS = "\n".join(
     extract_var(HTML, n)
-    for n in ("PROJECTS", "PROJECT_ALIASES", "PROJECT_ROOM", "PROJECT_ALL", "PROJECT_NONE", "PROJECT_KEY", "ROOM_COLORS")
+    for n in ("PROJECTS", "PROJECT_ALIASES", "PROJECT_ROOM", "PROJECT_ALL", "PROJECT_NONE", "PROJECT_KEY", "ROOM_COLORS", "SENDER_ALIASES")
 )
 PROJECT_FUNCS = "\n".join(
     extract_function(HTML, n)
     for n in ("normText", "projectNames", "projectTerms", "projectInText", "messageById", "projectOf", "projectCounts",
               "projectLabel", "isProjectFilterActive", "matchProject", "hslToHex", "roomColor",
-              "roomLabel", "monPlace", "seenKey", "seenOf", "isBossSender", "overviewCounts")
+              "roomLabel", "monPlace", "seenKey", "seenOf", "isBossSender", "overviewCounts", "canonSender")
 )
 
 TESTS = r"""
@@ -171,6 +171,10 @@ ok('color: 새 방은 이름에서 정해진다', roomColor('design') === roomCo
 ok('color: 새 방끼리는 다른 색', roomColor('design') !== roomColor('qa'), roomColor('design') + ' / ' + roomColor('qa'));
 ok('color: 등록된 방은 해시로 덮지 않는다', roomColor('general') !== roomColor('general2'), '');
 ok('color: hslToHex 기본', hslToHex(0, 100, 50) === '#ff0000' && hslToHex(120, 100, 50) === '#00ff00', hslToHex(0,100,50));
+
+// ---------------- 옛 이름 → 새 이름 표시 (#970-D) ----------------
+ok('name: 옛 이름 표시 변환', canonSender('책사')==='듀엣' && canonSender('군사')==='클로드' && canonSender('외문집사')==='피클2호' && canonSender('지존')==='보스', canonSender('책사')+'/'+canonSender('군사'));
+ok('name: 새 이름은 그대로', canonSender('피클1호')==='피클1호' && canonSender('듀엣')==='듀엣' && canonSender('지피티')==='지피티', canonSender('피클1호'));
 
 // ---------------- 메뉴별 새 글 수 (#970-C) ----------------
 var __ls = {};
