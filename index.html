@@ -781,6 +781,8 @@
   .monrow .mwho{color:var(--muted,#9aa6b8);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .monrow .mid{margin-left:auto;flex:0 0 auto;color:#8fa3c0;font-variant-numeric:tabular-nums}
   .monempty{padding:4px 6px;font-size:11px;color:var(--muted)}
+  /* 프로젝트 행 새 글 수 배지(#970-C) */
+  .projrow .pnew{flex:0 0 auto;min-width:16px;height:16px;line-height:16px;text-align:center;font-size:10px;font-weight:800;color:#1a1206;background:#ff9f43;border-radius:8px;padding:0 5px;margin-left:4px}
 </style>
 </head>
 <body>
@@ -1574,6 +1576,7 @@
   function setProjectFilter(val){
     val = String(val == null ? '' : val);
     if (val !== PROJECT_ALL && val !== PROJECT_NONE && projectNames().indexOf(val) < 0) val = PROJECT_ALL;
+    if (val !== PROJECT_ALL && val !== PROJECT_NONE) markProjectSeen(val); // 연 프로젝트는 읽은 것으로(#970-C)
     var moved = false;
     if (val !== PROJECT_ALL && state.room !== PROJECT_ROOM){
       state.projectFilter = val;
@@ -1631,9 +1634,12 @@
     var cur = state.projectFilter || PROJECT_ALL;
     var inDev = state.room === PROJECT_ROOM;
     var counts = inDev ? projectCounts(state.messages) : null;
+    var ovc = overviewCounts();
     function row(val, label, mark, tip, info){
       var on = inDev && cur === val;
       var n = counts ? counts[val] : null;
+      // 새 글 수(#970-C): 이 프로젝트에 마지막으로 연 뒤 올라온 보스 아닌 글. 지금 보고 있는 프로젝트는 안 센다.
+      var newN = (on ? 0 : (ovc.proj[val] || 0));
       var open = !!(info && state.milesOpen[val]);
       var miles = info ? ((state.milestones && state.milestones[val]) || []).length : 0;
       var btn = '<button type="button" class="projrow' + (on ? ' on' : '') + '" data-project="' + esc(val) + '"' +
@@ -1643,6 +1649,7 @@
         '<span class="pname">' + esc(label) + '</span>' +
         (miles ? '<span class="pflag" title="성공 태그 ' + miles + '개">🏁' + miles + '</span>' : '') +
         (info ? '<span class="ptag ' + info.mode + '">' + (info.mode === 'hand' ? '직접' : '자동') + '</span>' : '') +
+        (newN ? '<span class="pnew" title="새 글 ' + newN + '건">' + cntLabel(newN) + '</span>' : '') +
         (n ? '<span class="pcount">' + n + '</span>' : '') + '</button>';
       if (!info) return btn;
       var more = state.canApprove
@@ -2462,13 +2469,11 @@
   function setDevOpen(v){ try { localStorage.setItem(DEV_OPEN_KEY, v ? '1' : '0'); } catch(e){} }
   function renderRooms(){
     var html = '<div class="label">회의실</div>';
+    var ovc = overviewCounts();
     state.rooms.forEach(function(r){
-      var seen = parseInt(localStorage.getItem(seenKey(r.slug)) || '0', 10);
-      var unread = (r.last_id || 0) > seen && r.slug !== state.room ? (r.message_count || 0) : 0;
-      var badge = '';
-      if (r.slug !== state.room && (r.last_id || 0) > seen){
-        badge = '<span class="cnt">new</span>';
-      }
+      // 새 글 수(#970-C): 보스 글 제외, 마지막으로 연 뒤 올라온 글 수. 지금 보고 있는 방은 안 센다.
+      var newCnt = r.slug === state.room ? 0 : (ovc.room[r.slug] || 0);
+      var badge = newCnt > 0 ? '<span class="cnt" title="새 글 ' + newCnt + '건">' + cntLabel(newCnt) + '</span>' : '';
       // 마지막 글이 언제 올라왔는지 — 방 이름 옆에 회색 작은 글씨로 (없으면 '글 없음')
       var when = relTime(r.last_message_at, '글 없음');
       var isDev = r.slug === PROJECT_ROOM;
@@ -3298,7 +3303,35 @@
       if (d && d.not_modified) return;       // 304 — 받아 둔 목록 그대로
       state.overview = (d && d.overview) || [];
       renderMonitor();
+      renderRooms();                         // 메뉴별 새 글 수 배지 갱신(#970-C)
     }).catch(function(){});
+  }
+  /* 메뉴별 새 글 수(#970-C, 보스 12-24): 보스가 그 메뉴를 마지막으로 연 뒤 올라온 '보스 아닌' 글 수.
+     마지막 번호는 기존 seenKey(방) / 'proj:'+프로젝트 를 localStorage 에 둔다. 최근 글 묶음(overview)에서 센다. */
+  function isBossSender(nm){ return nm === '보스' || nm === '지존'; }
+  function seenOf(key){ return parseInt(localStorage.getItem(seenKey(key)) || '0', 10) || 0; }
+  function overviewCounts(){
+    var roomC = {}, projC = {};
+    (state.overview || []).forEach(function(r){
+      if (!r || isBossSender(r.sender)) return;          // 보스 글은 세지 않는다
+      if (r.id > seenOf(r.room)) roomC[r.room] = (roomC[r.room] || 0) + 1;
+      if (r.room === PROJECT_ROOM){
+        var p = projectInText(r.text || '');
+        if (p && r.id > seenOf('proj:' + p)) projC[p] = (projC[p] || 0) + 1;
+      }
+    });
+    return { room: roomC, proj: projC };
+  }
+  function cntLabel(n){ return n > 99 ? '99+' : String(n); }
+  /* 프로젝트를 열면 지금까지 글을 읽은 것으로 보고 커서를 올린다(그 프로젝트의 최근 최대 번호) */
+  function markProjectSeen(name){
+    if (!name) return;
+    var mx = 0;
+    (state.overview || []).forEach(function(r){
+      if (r && r.room === PROJECT_ROOM && projectInText(r.text || '') === name && r.id > mx) mx = r.id;
+    });
+    if (!mx){ var dev = (state.rooms || []).filter(function(x){ return x.slug === PROJECT_ROOM; })[0]; mx = (dev && dev.last_id) || 0; }
+    if (mx && mx > seenOf('proj:' + name)) { try { localStorage.setItem(seenKey('proj:' + name), String(mx)); } catch(e){} }
   }
   function monPlace(row){
     if (row.room === 'dev'){
