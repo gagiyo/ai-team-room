@@ -77,7 +77,7 @@ PROJECT_FUNCS = "\n".join(
     extract_function(HTML, n)
     for n in ("normText", "projectNames", "projectTerms", "projectInText", "messageById", "projectOf", "projectCounts",
               "projectLabel", "isProjectFilterActive", "matchProject", "hslToHex", "roomColor",
-              "roomLabel", "monPlace", "seenKey", "seenOf", "isBossSender", "overviewCounts", "canonSender")
+              "roomLabel", "monPlace", "seenKey", "seenOf", "isBossSender", "overviewCounts", "canonSender", "ageTier")
 )
 
 TESTS = r"""
@@ -179,15 +179,22 @@ ok('name: 새 이름은 그대로', canonSender('피클1호')==='피클1호' && 
 // ---------------- 메뉴별 새 글 수 (#970-C) ----------------
 var __ls = {};
 var localStorage = { getItem:function(k){ return k in __ls ? __ls[k] : null; }, setItem:function(k,v){ __ls[k]=String(v); } };
+var __now = Date.now();
+function __ago(h){ return new Date(__now - h*3600000).toISOString(); }
 state = { overview: [
-  {id:10, room:'general', sender:'지피티', text:''},
-  {id:11, room:'general', sender:'보스', text:''},
-  {id:12, room:'dev', sender:'피클1호', text:'ebook 작업'},
-  {id:13, room:'dev', sender:'뮤즈', text:'그냥 잡담'}
+  {id:10, room:'general', sender:'지피티', text:'', created_at:__ago(0.5)},   // 30분 전 → 등급1
+  {id:11, room:'general', sender:'보스', text:'', created_at:__ago(0.2)},
+  {id:12, room:'dev', sender:'피클1호', text:'ebook 작업', created_at:__ago(4)}, // 4시간 전 → 등급3
+  {id:13, room:'dev', sender:'뮤즈', text:'그냥 잡담', created_at:__ago(2)},     // 2시간 전 → 등급2
+  {id:9, room:'general', sender:'제미니', text:'', created_at:__ago(30)}         // 30시간 전 → 제외
 ], rooms: [] };
 ok('count: 보스 글 제외(general 1)', overviewCounts().room.general === 1, JSON.stringify(overviewCounts().room));
+ok('count: 하루 지난 글 제외', overviewCounts().room.general === 1, JSON.stringify(overviewCounts().room)); // id9(30h)·id11(보스) 빠지고 id10만
 ok('count: dev 2건', overviewCounts().room.dev === 2, JSON.stringify(overviewCounts().room));
 ok('count: 개발 프로젝트별(ebook 1)', overviewCounts().proj.ebook === 1, JSON.stringify(overviewCounts().proj));
+ok('count: 색은 최신글 등급 우선(general 1)', overviewCounts().roomTier.general === 1, JSON.stringify(overviewCounts().roomTier));
+ok('count: dev 최신글 등급(2시간→2)', overviewCounts().roomTier.dev === 2, JSON.stringify(overviewCounts().roomTier));
+ok('age: 등급 경계', ageTier(__ago(0.5))===1 && ageTier(__ago(2))===2 && ageTier(__ago(5))===3 && ageTier(__ago(20))===4 && ageTier(__ago(30))===0, '');
 __ls['ai_team_room_seen_general'] = '10';
 ok('count: seen 이후만 센다', !overviewCounts().room.general, JSON.stringify(overviewCounts().room));
 
