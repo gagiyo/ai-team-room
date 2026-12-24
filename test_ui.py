@@ -251,7 +251,7 @@ source_checks = [
     ("color: ROOM_COLORS + --room", has("var ROOM_COLORS = {") and has("setProperty('--room'")),
     ("color: switchRoom 에서 적용", has("applyRoomColor(slug);")),
     # v1.26.0 — 무림방 1단계(#744·#749·#38559)
-    ("dashboard: 첫 화면 기본 대시보드", has("view: 'dashboard',") and has('id="dashView"') and has("function renderDashboard")),
+    ("dashboard: 첫 화면 기본 방 채팅(보스 12-24)", has("view: 'chat',") and has('id="dashView"') and has("function renderDashboard")),
     ("dashboard: 상단 탭으로 방 채팅 전환", has('data-view="dashboard"') and has('data-view="chat"') and has("function showChat") and has("function showDashboard")),
     ("dashboard: 방 카드·최근 글로 이동", has("data-dashroom=") and has("data-dashmsg=") and has("state.pendingScrollTo = mid;")),
     ("canon: 정책 정본 링크", has("https://github.com/gagiyo/murim-canon/blob/main/docs/MURIM_POLICY.md")),
