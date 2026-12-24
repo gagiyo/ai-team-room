@@ -76,7 +76,8 @@ PROJECT_DECLS = "\n".join(
 PROJECT_FUNCS = "\n".join(
     extract_function(HTML, n)
     for n in ("normText", "projectNames", "projectTerms", "projectInText", "messageById", "projectOf", "projectCounts",
-              "projectLabel", "isProjectFilterActive", "matchProject", "hslToHex", "roomColor")
+              "projectLabel", "isProjectFilterActive", "matchProject", "hslToHex", "roomColor",
+              "roomLabel", "monPlace")
 )
 
 TESTS = r"""
@@ -170,6 +171,12 @@ ok('color: 새 방은 이름에서 정해진다', roomColor('design') === roomCo
 ok('color: 새 방끼리는 다른 색', roomColor('design') !== roomColor('qa'), roomColor('design') + ' / ' + roomColor('qa'));
 ok('color: 등록된 방은 해시로 덮지 않는다', roomColor('general') !== roomColor('general2'), '');
 ok('color: hslToHex 기본', hslToHex(0, 100, 50) === '#ff0000' && hslToHex(120, 100, 50) === '#00ff00', hslToHex(0,100,50));
+
+// ---------------- 모니터링 창 장소 표기 (#970-B) ----------------
+state = { rooms: [{slug:'general', name:'종합 회의실'}, {slug:'dev', name:'개발'}], room:'dev', projectFilter:'all' };
+ok('monitor: 일반 방은 방 이름', monPlace({room:'general', text:'아무 글'}) === '종합 회의실', monPlace({room:'general', text:'아무 글'}));
+ok('monitor: 개발방은 개발·프로젝트', monPlace({room:'dev', text:'ebook 관련 작업'}) === '개발·ebook', monPlace({room:'dev', text:'ebook 관련 작업'}));
+ok('monitor: 개발방 프로젝트 없으면 개발', monPlace({room:'dev', text:'그냥 잡담'}) === '개발', monPlace({room:'dev', text:'그냥 잡담'}));
 
 globalThis.__out = out;
 """

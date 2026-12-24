@@ -769,6 +769,18 @@
     .pill{display:none}
     .members-btn .stack{display:none}
   }
+  /* 답변 등록 모니터링 창 (#970-B, 보스 12-24) — add-only, 기존 선택자 영향 없음 */
+  .monitorsect{flex:0 0 auto;border-top:1px solid #2a3141;margin-top:2px}
+  .monhead{padding:6px 12px 2px;font-size:11.5px;color:var(--muted)}
+  .monitorlist{max-height:132px;overflow-y:auto;padding:2px 8px 6px}
+  .monrow{display:flex;align-items:center;gap:6px;padding:3px 4px;font-size:11.5px;line-height:1.3;border-radius:6px;color:var(--text,#dbe3ef)}
+  .monrow+.monrow{border-top:1px solid #222834}
+  .monord{flex:0 0 auto;min-width:15px;height:15px;line-height:15px;text-align:center;font-size:9.5px;font-weight:800;color:#9fb0c8;background:#232a37;border-radius:4px}
+  .monrow.mnew .monord{background:#3a2c10;color:#ffd08a}
+  .monrow .mroom{font-weight:700;white-space:nowrap}
+  .monrow .mwho{color:var(--muted,#9aa6b8);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .monrow .mid{margin-left:auto;flex:0 0 auto;color:#8fa3c0;font-variant-numeric:tabular-nums}
+  .monempty{padding:4px 6px;font-size:11px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -791,6 +803,11 @@
       <div class="secbody" id="roomBody">
         <div class="rooms" id="roomList"><div class="label">방 목록</div></div>
       </div>
+    </section>
+
+    <section class="sect monitorsect" id="monitorSect" data-sect="monitor">
+      <div class="monhead" title="모든 방에 최근 올라온 글 — 장소·AI·글번호 (앞 숫자 1=가장 최근)">📡 답변 등록 모니터링</div>
+      <div class="monitorlist" id="monitorList" aria-live="polite"></div>
     </section>
 
     <div class="sidefoot">
@@ -3274,6 +3291,36 @@
     loadProjectMilestones();
     return loadProjectStages();
   }
+  /* 모니터링 창(#970-B, 보스 12-24): 모든 방 최근 글을 장소·AI·#번호만, 최신 10개(보이는 5개+스크롤).
+     맨 앞 작은 순번 1 = 가장 최근. 내용 텍스트는 보여주지 않는다(개발방 프로젝트 판정에만 씀). */
+  function loadOverview(){
+    return api('/api/overview', {etag:true}).then(function(d){
+      if (d && d.not_modified) return;       // 304 — 받아 둔 목록 그대로
+      state.overview = (d && d.overview) || [];
+      renderMonitor();
+    }).catch(function(){});
+  }
+  function monPlace(row){
+    if (row.room === 'dev'){
+      var p = projectInText(row.text || '');
+      return p ? ('개발·' + p) : '개발';
+    }
+    return roomLabel(row.room);
+  }
+  function renderMonitor(){
+    var el = $('monitorList');
+    if (!el) return;
+    var list = (state.overview || []).slice(0, 10);
+    if (!list.length){ el.innerHTML = '<div class="monempty">최근 글 없음</div>'; return; }
+    el.innerHTML = list.map(function(row, i){
+      return '<div class="monrow' + (i === 0 ? ' mnew' : '') + '">' +
+        '<span class="monord">' + (i + 1) + '</span>' +
+        '<span class="mroom">' + esc(monPlace(row)) + '</span>' +
+        '<span class="mwho">· ' + esc(row.sender || '') + '</span>' +
+        '<span class="mid">#' + row.id + '</span>' +
+      '</div>';
+    }).join('');
+  }
   (function(){
     var vb = $('viewBar');
     if (vb){
@@ -3692,11 +3739,13 @@
     if (state.view === 'chat') loadMessages(true);
     loadMembers();
     loadSideExtras();
+    loadOverview();
     if (state.timer) clearInterval(state.timer);
     var lastHiddenPoll = 0, lastViewPoll = 0;
     function pollView(){
       lastViewPoll = Date.now();
       loadRooms().catch(function(){});
+      loadOverview();
       if (state.view === 'dashboard') loadDashboard(false);
       else loadSideExtras();
     }
