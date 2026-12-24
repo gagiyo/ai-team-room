@@ -772,6 +772,7 @@
   /* 답변 등록 모니터링 창 (#970-B, 보스 12-24) — add-only, 기존 선택자 영향 없음 */
   .monitorsect{flex:0 0 auto;border-top:1px solid #2a3141;margin-top:2px}
   .monhead{padding:6px 12px 2px;font-size:11.5px;color:var(--muted)}
+  .monhead .monleg{font-size:10px;font-weight:600;color:var(--muted);margin-left:4px;white-space:nowrap}
   .monitorlist{max-height:132px;overflow-y:auto;padding:2px 8px 6px}
   .monrow{display:flex;align-items:center;gap:6px;padding:3px 4px;font-size:11.5px;line-height:1.3;border-radius:6px;color:var(--text,#dbe3ef)}
   .monrow+.monrow{border-top:1px solid #222834}
@@ -816,12 +817,12 @@
     </section>
 
     <section class="sect monitorsect" id="monitorSect" data-sect="monitor">
-      <div class="monhead" title="24시간 안에 올라온 새 글 — 장소·AI·글번호 (앞 숫자 1=가장 최근, 색=1시간/3시간/6시간)">📡 최신 글 모니터링</div>
+      <div class="monhead" title="24시간 안에 올라온 새 글 — 장소·AI·글번호 (앞 숫자 1=가장 최근)">📡 최신 글 모니터링 <span class="monleg">🟠 1시간 · 🟡 3시간</span></div>
       <div class="monitorlist" id="monitorList" aria-live="polite"></div>
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.30.1</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.30.2</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
