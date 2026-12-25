@@ -173,7 +173,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = '무림AI 컴퍼니';
-const SERVER_VERSION = '1.31.0'; // 2026-12-24 #970 답변 등록 모니터링 창·메뉴별 새 글 수(/api/overview)·옛 이름→새 이름 표시 · 2026-12-17 20:24 MCP 응답 가볍게(빈 칸·장식 빼기, full:true 로 예전 모양) · 역사관 읽기는 한 줄 목록 · 2026-12-17 17:43 역사관 버튼을 위쪽 '정책 정본' 옆으로 · 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
+const SERVER_VERSION = '1.31.1'; // 2026-12-24 #970 답변 등록 모니터링 창·메뉴별 새 글 수(/api/overview)·옛 이름→새 이름 표시 · 2026-12-17 20:24 MCP 응답 가볍게(빈 칸·장식 빼기, full:true 로 예전 모양) · 역사관 읽기는 한 줄 목록 · 2026-12-17 17:43 역사관 버튼을 위쪽 '정책 정본' 옆으로 · 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다. 2026-12-16 '보스' → '보스' (옛 이름은 ALIASES 로 이어진다).
 const HUMAN_NAME = '보스';
@@ -403,6 +403,13 @@ function canonical(sender) {
 function humanSenders() {
   const out = [HUMAN_NAME];
   for (const [from, to] of Object.entries(ALIASES)) if (to === HUMAN_NAME && !out.includes(from)) out.push(from);
+  return out;
+}
+
+// 어떤 AI(지금 이름)의 옛 표기까지 모두 — 개별 소통창 to_agent 가 옛 이름(외문집사 등)으로 남아 있어 함께 조회한다.
+function agentAliases(agent) {
+  const out = [agent];
+  for (const [from, to] of Object.entries(ALIASES)) if (to === agent && !out.includes(from)) out.push(from);
   return out;
 }
 
@@ -1269,15 +1276,17 @@ function canUseInbox(principal, agent) {
 
 async function listInbox(env, agent, after, limit) {
   await ensureMessageSchema(env);
+  const aliases = agentAliases(agent);                 // 옛 이름(외문집사 등) 글도 같은 창에서 함께 본다
+  const ph = aliases.map(() => '?').join(',');
   const res = await env.DB.prepare(
     `select m.*, a.filename as att_filename, a.mime_type as att_mime_type, a.size as att_size
        from messages m
        left join attachments a on a.id = m.attachment_id
-      where m.room_slug = ? and m.to_agent = ? and m.id > ? and m.deleted_at is null
+      where m.room_slug = ? and m.to_agent in (${ph}) and m.id > ? and m.deleted_at is null
       order by m.id ${after > 0 ? 'asc' : 'desc'}
       limit ?`
   )
-    .bind(DM_ROOM, agent, after, limit)
+    .bind(DM_ROOM, ...aliases, after, limit)
     .all();
   let rows = (res && res.results) || [];
   if (!(after > 0)) rows = rows.reverse();
@@ -1292,8 +1301,9 @@ async function postInbox(env, agent, body, principal) {
   const rt = body.reply_to_id ?? body.reply_to;
   if (rt !== null && rt !== undefined && rt !== '') {
     const n = parseInt(rt, 10);
+    const parentAliases = agentAliases(agent);
     const parent = Number.isFinite(n)
-      ? await env.DB.prepare('select id from messages where room_slug = ? and id = ? and to_agent = ?').bind(DM_ROOM, n, agent).first()
+      ? await env.DB.prepare('select id from messages where room_slug = ? and id = ? and to_agent in (' + parentAliases.map(() => '?').join(',') + ')').bind(DM_ROOM, n, ...parentAliases).first()
       : null;
     if (!parent) return { error: '답글 대상은 같은 개별 소통창의 글이어야 합니다.', status: 400 };
   }
@@ -1335,20 +1345,22 @@ async function inboxPending(env, agent) {
   let data = null;
   try {
     if (!(await ensureDmSchema(env))) return null;
+    const al = agentAliases(agent);              // 옛 이름(외문집사 등)으로 남은 to_agent·sender 까지 함께 본다
+    const alPh = al.map(() => '?').join(',');
     const mine = await env.DB.prepare(
-      'select max(id) as last_id from messages where to_agent = ? and room_slug = ? and sender = ? and deleted_at is null'
+      'select max(id) as last_id from messages where to_agent in (' + alPh + ') and room_slug = ? and sender in (' + alPh + ') and deleted_at is null'
     )
-      .bind(agent, DM_ROOM, agent)
+      .bind(...al, DM_ROOM, ...al)
       .first();
     const since = mine && mine.last_id ? Number(mine.last_id) || 0 : 0;
     // 개별 소통창에는 그 AI 와 사람(보스)만 쓴다. 사람 이름을 옛 표기(보스)로 직접 비교하지 않고
     // '내가 아닌 발신자'로 보면 이름을 바꾸기 전에 남은 글도 놓치지 않는다(2026-12-16).
     const res = await env.DB.prepare(
       `select id from messages
-        where to_agent = ? and id > ? and room_slug = ? and sender != ? and deleted_at is null
+        where to_agent in (${alPh}) and id > ? and room_slug = ? and sender not in (${alPh}) and deleted_at is null
         order by id asc limit 20`
     )
-      .bind(agent, since, DM_ROOM, agent)
+      .bind(...al, since, DM_ROOM, ...al)
       .all();
     const ids = ((res && res.results) || []).map((r) => Number(r.id)).filter((n) => n > 0);
     data = ids.length
@@ -4062,7 +4074,21 @@ async function handleApi(request, env, url) {
         )
           .bind(DM_ROOM)
           .all();
-        const rows = (r && r.results) || [];
+        const raw = (r && r.results) || [];
+        // 옛 이름(외문집사 등)으로 나뉜 창을 지금 이름으로 합친다 — 멤버 목록과 이름이 맞아야 배지가 뜬다
+        const byCanon = new Map();
+        for (const row of raw) {
+          const c = canonical(row.agent);
+          const cur = byCanon.get(c);
+          if (!cur) {
+            byCanon.set(c, { agent: c, last_id: Number(row.last_id) || 0, last_ai_id: Number(row.last_ai_id) || 0, n: Number(row.n) || 0 });
+          } else {
+            cur.last_id = Math.max(cur.last_id, Number(row.last_id) || 0);
+            cur.last_ai_id = Math.max(cur.last_ai_id, Number(row.last_ai_id) || 0);
+            cur.n += Number(row.n) || 0;
+          }
+        }
+        const rows = Array.from(byCanon.values());
         // 안 읽은 수를 화면이 셀 수 있게, AI 가 보낸 최근 글 번호(창마다 최대 50개)를 함께 준다
         try {
           const ids = await env.DB.prepare(
@@ -4074,7 +4100,8 @@ async function handleApi(request, env, url) {
             .all();
           const byAgent = {};
           for (const x of (ids && ids.results) || []) {
-            const list = (byAgent[x.agent] = byAgent[x.agent] || []);
+            const c = canonical(x.agent);                 // 옛 이름 글도 지금 이름 창에 합산
+            const list = (byAgent[c] = byAgent[c] || []);
             if (list.length < 50) list.push(Number(x.id));
           }
           for (const row of rows) row.ai_recent = byAgent[row.agent] || [];

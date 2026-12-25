@@ -71,13 +71,14 @@ FUNC = extract_function(HTML, "newMessagesOnly")
 
 PROJECT_DECLS = "\n".join(
     extract_var(HTML, n)
-    for n in ("PROJECTS", "PROJECT_ALIASES", "PROJECT_ROOM", "PROJECT_ALL", "PROJECT_NONE", "PROJECT_KEY", "ROOM_COLORS", "SENDER_ALIASES")
+    for n in ("PROJECTS", "PROJECT_ALIASES", "PROJECT_ROOM", "PROJECT_ALL", "PROJECT_NONE", "PROJECT_KEY", "ROOM_COLORS", "SENDER_ALIASES", "DM_SEEN_KEY")
 )
 PROJECT_FUNCS = "\n".join(
     extract_function(HTML, n)
     for n in ("normText", "projectNames", "projectTerms", "projectInText", "messageById", "projectOf", "projectCounts",
               "projectLabel", "isProjectFilterActive", "matchProject", "hslToHex", "roomColor",
-              "roomLabel", "monPlace", "seenKey", "seenOf", "isBossSender", "overviewCounts", "canonSender", "ageTier")
+              "roomLabel", "monPlace", "seenKey", "seenOf", "isBossSender", "overviewCounts", "canonSender", "ageTier",
+              "dmSeen", "dmSeenOf", "dmUnreadCount")
 )
 
 TESTS = r"""
@@ -205,6 +206,15 @@ delete __ls['ai_team_room_seen_dev'];
 __ls['ai_team_room_seen_general'] = '9999';
 ok('count: general 읽어도 유지(24h 창)', overviewCounts().room.general === 1, JSON.stringify(overviewCounts().room));
 delete __ls['ai_team_room_seen_general'];
+
+// ---- 개별 소통(DM) 멤버별 배지: 옛 이름(외문집사)으로 저장된 글·읽음도 지금 이름(피클2호)으로 센다 ----
+state = { inbox: { '피클2호': {last_ai_id:604, ai_recent:[604,601,600]} }, dm:{agent:null} };
+__ls = {}; __ls[DM_SEEN_KEY] = JSON.stringify({'외문집사':601}); // 옛 이름으로 저장된 읽음 커서
+ok('dm: 옛 이름 읽음을 지금 이름으로 인식', dmSeenOf('피클2호') === 601, dmSeenOf('피클2호'));
+ok('dm: 멤버별 안읽음 수(604만)', dmUnreadCount('피클2호') === 1, dmUnreadCount('피클2호'));
+__ls[DM_SEEN_KEY] = JSON.stringify({});
+ok('dm: 읽음 없으면 전체 3건', dmUnreadCount('피클2호') === 3, dmUnreadCount('피클2호'));
+__ls = {};
 
 // ---------------- 모니터링 창 장소 표기 (#970-B) ----------------
 state = { rooms: [{slug:'general', name:'종합 회의실'}, {slug:'dev', name:'개발'}], room:'dev', projectFilter:'all' };

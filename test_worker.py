@@ -389,6 +389,11 @@ TESTS = r"""
   var names = (tl.result.tools||[]).map(function(t){return t.name;}).sort().join(',');
   ok('mcp tools/list', names === 'add_history_point,get_presence,read_history,read_inbox,read_room_messages,send_inbox_message,send_room_message,update_history_point', names);
 
+  // 13b. agentAliases — 개별 소통창이 옛 이름(외문집사 등)으로 저장된 글까지 지금 이름으로 함께 조회
+  var al2 = agentAliases('피클2호');
+  ok('agentAliases: 피클2호 = 지금+옛 이름', al2.indexOf('피클2호')===0 && al2.indexOf('외문집사')>0 && al2.indexOf('PM')>0, al2.join(','));
+  ok('agentAliases: 별칭 없는 이름은 자기만', agentAliases('닷봇').join(',') === '닷봇', agentAliases('닷봇').join(','));
+
   // 14. tools/call send → sender 람쥐
   r = await __handler.fetch(makeReq('https://x.pages.dev/mcp', {method:'POST', headers:{authorization:'Bearer ' + pallyToken}, body:{jsonrpc:'2.0', id:3, method:'tools/call', params:{name:'send_room_message', arguments:{room:'general', content:'팰리 인사', sender:'CEO'}}}}), env);
   var call = JSON.parse(r.body);
