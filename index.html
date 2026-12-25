@@ -824,7 +824,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.32.0</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.33.0</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -1104,7 +1104,11 @@
     'ebook':['이북','전자책','e-book','자동차 경매 전자책','경매 전자책','자동차 경매 가이드'],
     '호스텔':['hostel','게스트하우스','외국인관광 도시민박']
   };
-  var PROJECT_ROOM = 'dev';           // 프로젝트 목록이 붙는 방(개발)
+  var PROJECT_ROOM = 'dev';           // 프로젝트 목록·글·필터가 붙는 방(개발)
+  /* 프로젝트 '홈 방' 덮어쓰기 (보스 12-25 #1027, 옵션1) — 사이드바에서 어느 방 아래에 보일지만 바꾼다.
+     글·필터는 그대로 개발 방 기준(여기서 옮기는 건 표시 위치뿐). 되돌리려면 해당 줄만 빼면 된다. */
+  var PROJECT_HOME = { '무림AI 컴퍼니': 'ops' };
+  function projectHome(name){ return PROJECT_HOME[name] || PROJECT_ROOM; }
   var PROJECT_ALL = 'all';            // 전체 — 필터 없음
   var PROJECT_NONE = 'none';          // 미분류 — 어느 프로젝트에도 안 걸린 글
   var PROJECT_KEY = 'ai_team_room_project';
@@ -1673,7 +1677,8 @@
       row(PROJECT_ALL, '전체', '◎', '개발 방의 모든 글') +
       row(PROJECT_NONE, '미분류', '·', '어느 프로젝트 이름에도 안 걸린 글');
     var byStage = {};
-    projectNames().forEach(function(name){
+    // 홈 방이 개발인 프로젝트만 개발 목록에 — 운영 등 다른 방으로 옮긴 건 그 방 아래에 보인다(옵션1, #1027)
+    projectNames().filter(function(name){ return projectHome(name) === PROJECT_ROOM; }).forEach(function(name){
       var info = projectStageInfo(name);
       (byStage[info.stage] = byStage[info.stage] || []).push({name: name, info: info});
     });
@@ -1685,6 +1690,30 @@
         html += row(it.name, it.name, '◇', it.name + ' — ' + it.info.stage + ' · ' + it.info.why + ' (누르면 이 프로젝트 이야기만 보기 · 성공 태그 펼치기/접기)', it.info);
         if (state.milesOpen[it.name]) html += milestonesHtml(it.name);
       });
+    });
+    return html + '</div>';
+  }
+  /* 홈 방을 다른 방으로 옮긴 프로젝트를 그 방 아래에 보여 준다(옵션1, #1027).
+     누르면 기존대로 개발 방으로 들어가 그 프로젝트 글만 본다(글·필터는 개발 방 기준). */
+  function homedProjectsHtml(roomSlug){
+    var names = projectNames().filter(function(n){ return projectHome(n) === roomSlug; });
+    if (!names.length) return '';
+    var ovc = overviewCounts();
+    var cur = state.projectFilter || PROJECT_ALL;
+    var html = '<div class="projects" role="group" aria-label="' + esc(roomLabel(roomSlug)) + ' 프로젝트">';
+    names.forEach(function(name){
+      var info = projectStageInfo(name);
+      var on = state.room === PROJECT_ROOM && cur === name;
+      var newN = (ovc.proj[name] || 0);
+      var miles = ((state.milestones && state.milestones[name]) || []).length;
+      html += '<button type="button" class="projrow' + (on ? ' on' : '') + '" data-project="' + esc(name) + '"' +
+        ' aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(name) + ' — 누르면 이 프로젝트 글만 보기(글·필터는 개발 방 기준)">' +
+        '<span class="pmk" aria-hidden="true">◇</span>' +
+        '<span class="pname">' + esc(name) + '</span>' +
+        (miles ? '<span class="pflag" title="성공 태그 ' + miles + '개">🏁' + miles + '</span>' : '') +
+        '<span class="ptag ' + info.mode + '">' + (info.mode === 'hand' ? '직접' : '자동') + '</span>' +
+        (newN ? '<span class="pnew tier' + (ovc.projTier[name] || 4) + '" title="새 글 ' + newN + '건">' + cntLabel(newN) + '</span>' : '') +
+        '</button>';
     });
     return html + '</div>';
   }
@@ -2505,6 +2534,8 @@
         badge + '</button>';
       // '개발' 방 아래 프로젝트 목록 — 개발을 누르면 열리고, 열린 채로 다시 누르면 접힌다
       if (r.slug === PROJECT_ROOM && devOpen()) html += projectsHtml();
+      // 다른 방(운영 등)으로 홈을 옮긴 프로젝트는 그 방 아래에 늘 보인다(옵션1, #1027)
+      else if (r.slug !== PROJECT_ROOM) html += homedProjectsHtml(r.slug);
     });
     // 성공 태그 입력 중이면(30초마다 목록을 다시 그려도) 적던 값·커서를 지킨다 (v1.27.0)
     var keepMile = null;

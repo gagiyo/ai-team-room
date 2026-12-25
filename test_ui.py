@@ -71,14 +71,14 @@ FUNC = extract_function(HTML, "newMessagesOnly")
 
 PROJECT_DECLS = "\n".join(
     extract_var(HTML, n)
-    for n in ("PROJECTS", "PROJECT_ALIASES", "PROJECT_ROOM", "PROJECT_ALL", "PROJECT_NONE", "PROJECT_KEY", "ROOM_COLORS", "SENDER_ALIASES", "DM_SEEN_KEY")
+    for n in ("PROJECTS", "PROJECT_ALIASES", "PROJECT_ROOM", "PROJECT_HOME", "PROJECT_ALL", "PROJECT_NONE", "PROJECT_KEY", "ROOM_COLORS", "SENDER_ALIASES", "DM_SEEN_KEY")
 )
 PROJECT_FUNCS = "\n".join(
     extract_function(HTML, n)
     for n in ("normText", "projectNames", "projectTerms", "projectInText", "messageById", "projectOf", "projectCounts",
               "projectLabel", "isProjectFilterActive", "matchProject", "hslToHex", "roomColor",
               "roomLabel", "monPlace", "seenKey", "seenOf", "isBossSender", "overviewCounts", "canonSender", "ageTier",
-              "dmSeen", "dmSeenOf", "dmUnreadCount")
+              "dmSeen", "dmSeenOf", "dmUnreadCount", "projectHome")
 )
 
 TESTS = r"""
@@ -176,6 +176,14 @@ ok('color: hslToHex 기본', hslToHex(0, 100, 50) === '#ff0000' && hslToHex(120,
 // ---------------- 옛 이름 → 새 이름 표시 (#970-D) ----------------
 ok('name: 옛 이름 표시 변환', canonSender('책사')==='듀엣' && canonSender('군사')==='클로드' && canonSender('외문집사')==='피클2호' && canonSender('지존')==='보스', canonSender('책사')+'/'+canonSender('군사'));
 ok('name: 새 이름은 그대로', canonSender('피클1호')==='피클1호' && canonSender('듀엣')==='듀엣' && canonSender('지피티')==='지피티', canonSender('피클1호'));
+
+// 프로젝트 홈 방(옵션1, #1027): 무림AI 컴퍼니는 운영, 나머지는 개발 — 개발 목록에서 운영 홈 프로젝트는 빠진다
+ok('home: 무림AI 컴퍼니=운영', projectHome('무림AI 컴퍼니')==='ops', projectHome('무림AI 컴퍼니'));
+ok('home: 그 외는 개발', projectHome('사이즈핏')===PROJECT_ROOM && projectHome('ebook')===PROJECT_ROOM, projectHome('사이즈핏'));
+ok('home: 개발 목록은 무림AI 컴퍼니 제외',
+   projectNames().filter(function(n){return projectHome(n)===PROJECT_ROOM;}).indexOf('무림AI 컴퍼니')<0
+   && projectNames().filter(function(n){return projectHome(n)==='ops';}).indexOf('무림AI 컴퍼니')>=0,
+   projectNames().filter(function(n){return projectHome(n)==='ops';}).join(','));
 
 // ---------------- 메뉴별 새 글 수 (#970-C) ----------------
 var __ls = {};
