@@ -824,7 +824,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.30.7</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.31.0</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -1650,8 +1650,8 @@
     function row(val, label, mark, tip, info){
       var on = inDev && cur === val;
       var n = counts ? counts[val] : null;
-      // 새 글 수(#970-C): 이 프로젝트에 마지막으로 연 뒤 올라온 보스 아닌 글. 지금 '채팅으로 보고 있는' 프로젝트만 안 센다.
-      var newN = ((state.view === 'chat' && on) ? 0 : (ovc.proj[val] || 0));
+      // 최근 24시간 글 수(보스 12-24): 읽음 여부·보고 있는 중과 무관. 하루 지나면 빠진다. 보스 글 제외.
+      var newN = (ovc.proj[val] || 0);
       var open = !!(info && state.milesOpen[val]);
       var miles = info ? ((state.milestones && state.milestones[val]) || []).length : 0;
       var btn = '<button type="button" class="projrow' + (on ? ' on' : '') + '" data-project="' + esc(val) + '"' +
@@ -2484,7 +2484,7 @@
     var ovc = overviewCounts();
     state.rooms.forEach(function(r){
       // 새 글 수(#970-C): 보스 글 제외, 마지막으로 연 뒤 올라온 글 수(하루 지난 글 제외). 지금 '채팅으로 보고 있는' 방만 안 센다(대시보드에선 다 보인다).
-      var newCnt = (state.view === 'chat' && r.slug === state.room) ? 0 : (ovc.room[r.slug] || 0);
+      var newCnt = (ovc.room[r.slug] || 0); // 최근 24시간 글 수(보고 있는 방이어도 표시)
       var badge = newCnt > 0 ? '<span class="cnt tier' + (ovc.roomTier[r.slug] || 4) + '" title="새 글 ' + newCnt + '건">' + cntLabel(newCnt) + '</span>' : '';
       // 마지막 글이 언제 올라왔는지 — 방 이름 옆에 회색 작은 글씨로 (없으면 '글 없음')
       var when = relTime(r.last_message_at, '글 없음');
@@ -3323,22 +3323,22 @@
   function isBossSender(nm){ return nm === '보스' || nm === '지존'; }
   function seenOf(key){ return parseInt(localStorage.getItem(seenKey(key)) || '0', 10) || 0; }
   function overviewCounts(){
+    // 보스 요청(12-24): 읽음 여부와 무관하게 '최근 24시간 글 수'. 하루 지나면 빠지고, 최신 글 색(작은 등급)을 우선.
     var roomC = {}, projC = {}, roomTier = {}, projTier = {};
     function mark(bucketC, bucketT, key, t){
       bucketC[key] = (bucketC[key] || 0) + 1;
       if (!bucketT[key] || t < bucketT[key]) bucketT[key] = t; // 최신 글(작은 등급)의 색을 우선
     }
-    var devSeen = seenOf(PROJECT_ROOM);                  // 개발방 읽음(바닥). 개발을 읽으면 프로젝트 배지도 같이 사라진다
     (state.overview || []).forEach(function(r){
       if (!r || isBossSender(r.sender)) return;          // 보스 글은 세지 않는다
       var t = ageTier(r.created_at);
       if (!t) return;                                    // 하루 지난 글은 카운트에서 뺀다
-      // 개발(방 머리) = 그 방 새 글 총합(모든 프로젝트 + 미분류 포함)
-      if (r.id > seenOf(r.room)) mark(roomC, roomTier, r.room, t);
+      mark(roomC, roomTier, r.room, t);                  // 방별 = 최근 24시간 글 수
       if (r.room === PROJECT_ROOM){
+        mark(projC, projTier, PROJECT_ALL, t);           // 전체 = 개발 방 전체
         var p = projectInText(r.text || '');
-        // 프로젝트별 = 쪼갠 값. 개발 읽음을 바닥으로 삼아 개발과 어긋나지 않게
-        if (p && r.id > Math.max(seenOf('proj:' + p), devSeen)) mark(projC, projTier, p, t);
+        if (p) mark(projC, projTier, p, t);              // 프로젝트별
+        else mark(projC, projTier, PROJECT_NONE, t);     // 미분류(어느 프로젝트에도 안 걸린 글)
       }
     });
     return { room: roomC, proj: projC, roomTier: roomTier, projTier: projTier };
