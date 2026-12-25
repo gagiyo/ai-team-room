@@ -195,6 +195,10 @@ ok('count: 개발 프로젝트별(ebook 1)', overviewCounts().proj.ebook === 1, 
 ok('count: 색은 최신글 등급 우선(general 1)', overviewCounts().roomTier.general === 1, JSON.stringify(overviewCounts().roomTier));
 ok('count: dev 최신글 등급(2시간→2)', overviewCounts().roomTier.dev === 2, JSON.stringify(overviewCounts().roomTier));
 ok('age: 등급 경계', ageTier(__ago(0.5))===1 && ageTier(__ago(2))===2 && ageTier(__ago(5))===3 && ageTier(__ago(20))===4 && ageTier(__ago(30))===0, '');
+ok('count: 개발 방 머리=프로젝트+미분류 합계', overviewCounts().room.dev === 2, JSON.stringify(overviewCounts().room));
+__ls['ai_team_room_seen_dev'] = '13';
+ok('count: 개발 읽으면 프로젝트 배지도 사라짐', !overviewCounts().proj.ebook, JSON.stringify(overviewCounts().proj));
+delete __ls['ai_team_room_seen_dev'];
 __ls['ai_team_room_seen_general'] = '10';
 ok('count: seen 이후만 센다', !overviewCounts().room.general, JSON.stringify(overviewCounts().room));
 
