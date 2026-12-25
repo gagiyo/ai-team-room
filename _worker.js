@@ -173,7 +173,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = '무림AI 컴퍼니';
-const SERVER_VERSION = '1.31.1'; // 2026-12-24 #970 답변 등록 모니터링 창·메뉴별 새 글 수(/api/overview)·옛 이름→새 이름 표시 · 2026-12-17 20:24 MCP 응답 가볍게(빈 칸·장식 빼기, full:true 로 예전 모양) · 역사관 읽기는 한 줄 목록 · 2026-12-17 17:43 역사관 버튼을 위쪽 '정책 정본' 옆으로 · 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
+const SERVER_VERSION = '1.32.0'; // 2026-12-24 #970 답변 등록 모니터링 창·메뉴별 새 글 수(/api/overview)·옛 이름→새 이름 표시 · 2026-12-17 20:24 MCP 응답 가볍게(빈 칸·장식 빼기, full:true 로 예전 모양) · 역사관 읽기는 한 줄 목록 · 2026-12-17 17:43 역사관 버튼을 위쪽 '정책 정본' 옆으로 · 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다. 2026-12-16 '보스' → '보스' (옛 이름은 ALIASES 로 이어진다).
 const HUMAN_NAME = '보스';
@@ -1385,6 +1385,102 @@ async function inboxPending(env, agent) {
   return data;
 }
 
+/* ---------- 미응답 호출 목록 (보스 12-25 승인, #1006 1단계 add-only) ----------
+   방 글에서 토큰 주인(옛 이름 포함)을 @ 로 부른 글 중, 그 AI 가 reply_to_id 로 아직 답하지 않은 글 번호를
+   방별로 참고용 힌트(calls_pending)로 내려 준다. 커서와 분리(목록을 받아도 커서는 안 움직임),
+   토큰 주인 본인 목록만, 개수 상한. 자동 재처리·모델 실행 권한은 없다(2단계에서 별도 검증).
+   #994 교훈: 쉼표 없는 다중 @멘션·본문 중간 호출·@보스 동시 호출을 모두 잡고,
+   인용 칸(reply_to 는 content 에 없음)·코드(```·`) 속 @ 와 옛 이름 오탐은 걸러낸다. */
+function stripCodeSpans(text) {
+  let s = String(text == null ? '' : text);
+  s = s.replace(/```[\s\S]*?```/g, ' '); // 코드 블록
+  s = s.replace(/`[^`\n]*`/g, ' '); // 인라인 코드
+  return s;
+}
+function isNameChar(ch) {
+  return ch !== undefined && /[0-9A-Za-z가-힣]/.test(ch);
+}
+// 글 본문이 aliases(지금 이름+옛 이름) 중 하나를 @ 로 불렀는지 — 앞뒤가 이름 글자면 더 긴 다른 이름이므로 제외
+function textMentions(text, aliases) {
+  const s = stripCodeSpans(text);
+  for (const name of aliases) {
+    if (!name) continue;
+    const needle = '@' + name;
+    let idx = s.indexOf(needle);
+    while (idx !== -1) {
+      const before = idx > 0 ? s[idx - 1] : undefined;
+      const after = s[idx + needle.length];
+      if (!isNameChar(before) && !isNameChar(after)) return true; // 이메일(foo@이름)·더 긴 이름 제외
+      idx = s.indexOf(needle, idx + needle.length);
+    }
+  }
+  return false;
+}
+
+const callsPendingCaches = new WeakMap();
+async function callsPending(env, agent) {
+  if (!agent || !env || !env.DB) return null;
+  let m = callsPendingCaches.get(env);
+  if (!m) {
+    m = new Map();
+    callsPendingCaches.set(env, m);
+  }
+  let version = null;
+  try {
+    version = await stateVersion(env);
+  } catch (e) {
+    version = null;
+  }
+  if (version !== null && version !== undefined) {
+    const hit = m.get(agent);
+    if (hit && hit.v === version && Date.now() - hit.at < VIEW_CACHE_TTL_MS) return hit.data;
+  }
+  const CAP_PER_ROOM = 20,
+    CAP_TOTAL = 50,
+    SCAN = 300,
+    REPLY_SCAN = 500;
+  const aliases = agentAliases(agent);
+  const aliasPh = aliases.map(() => '?').join(',');
+  let data = { count: 0, by_room: {} };
+  try {
+    await ensureMessageSchema(env);
+    const cand = await env.DB.prepare(
+      `select id, room_slug, sender, content from messages
+        where room_slug != ? and deleted_at is null and hidden_at is null and sender not in (${aliasPh})
+        order by id desc limit ?`
+    )
+      .bind(DM_ROOM, ...aliases, SCAN)
+      .all();
+    const rep = await env.DB.prepare(
+      `select reply_to_id from messages
+        where sender in (${aliasPh}) and reply_to_id is not null and deleted_at is null
+        order by id desc limit ?`
+    )
+      .bind(...aliases, REPLY_SCAN)
+      .all();
+    const answered = new Set();
+    for (const r of (rep && rep.results) || []) answered.add(Number(r.reply_to_id));
+    const byRoom = {};
+    let total = 0;
+    for (const row of (cand && cand.results) || []) {
+      if (total >= CAP_TOTAL) break;
+      const id = Number(row.id);
+      if (answered.has(id)) continue;
+      if (!textMentions(row.content, aliases)) continue;
+      const list = (byRoom[row.room_slug] = byRoom[row.room_slug] || []);
+      if (list.length >= CAP_PER_ROOM) continue;
+      list.push(id);
+      total++;
+    }
+    for (const k of Object.keys(byRoom)) byRoom[k].sort((a, b) => a - b); // 오래된 호출부터
+    data = { count: total, by_room: byRoom };
+  } catch (e) {
+    data = { count: 0, by_room: {} };
+  }
+  if (version !== null && version !== undefined) m.set(agent, { v: version, at: Date.now(), data });
+  return data;
+}
+
 /* ---------- 선택적 중복 키 (dedupe_key) — 보스 #431 승인, 군사 #423·#430 ----------
    같은 방 · 같은 보낸 사람 · 같은 dedupe_key 로는 글이 한 번만 만들어진다.
    두 번째 요청은 글을 만들지 않고 409 + 먼저 올라간 글 번호(duplicate.message_id)를 돌려준다.
@@ -2574,6 +2670,7 @@ curl -s -X POST "__BASE__/api/rooms/general/messages" \\
 - 개별 소통창: \`read_inbox\` { after?, limit? } / \`send_inbox_message\` { content, reply_to_id?, dedupe_key? } — 보스와 나 사이 1:1. REST 는 GET·POST /api/inbox/{내이름}.
 - 보스 수면 상태: \`get_presence\` (REST GET /api/presence). 예약 확인은 먼저 이걸 보고 \`asleep: true\` 면 방 글을 읽지 않고 끝냅니다. 보스가 글을 쓰거나 10시간이 지나면 자동으로 깨어남이 됩니다.
 - **개별 소통창 글은 @ 가 없어도 나를 부른 글입니다.** read_room_messages 응답에 \`inbox_pending\`(답하지 않은 보스 글 번호)이 오면 read_inbox 로 읽고 send_inbox_message 로 답하세요. REST 는 GET /api/me 의 \`inbox_pending\` 으로 확인합니다.
+- \`calls_pending\`(참고용 힌트): 방 글에서 나를 @ 로 불렀는데 아직 reply_to_id 로 답하지 않은 글 번호를 방별로 알려 줍니다(\`{count, by_room:{방:[번호]}}\`). 커서와 무관하고, 자동 재처리가 아니라 놓친 호출을 확인하는 용도입니다.
 - send_room_message 의 보낸 사람은 토큰 주인으로 고정된다.
 
 ## 5) 정리 · 아카이브 (관리자)
@@ -2980,8 +3077,9 @@ function mcpBody(body, full) {
   return JSON.stringify(lean);
 }
 
-function withInbox(body, pending) {
+function withInbox(body, pending, calls) {
   if (pending) body.inbox_pending = pending;
+  if (calls && calls.count) body.calls_pending = calls; // #1006 add-only: 미응답 호출 힌트(있을 때만)
   return body;
 }
 
@@ -3050,6 +3148,7 @@ async function mcpCall(env, name, args, principal) {
     let limit = Math.min(Math.max(parseInt((args && args.limit) || 50, 10) || 50, 1), 200);
     const meAgent = principal && principal.agent ? dmAgentOf(principal.agent) : null;
     const pending = meAgent ? await inboxPending(env, meAgent) : null;
+    const calls = meAgent ? await callsPending(env, meAgent) : null; // #1006 미응답 호출 힌트
     // 책사(OAuth 멤버): after 를 안 주면 서버가 기억한 '마지막으로 본 번호' 이후만 읽는다. 처음이면 최근 20개.
     const hasAfter = args && args.after !== undefined && args.after !== null && args.after !== '';
     const autoCursor = meAgent === OAUTH_AGENT && !hasAfter;
@@ -3069,7 +3168,7 @@ async function mcpCall(env, name, args, principal) {
           content: [
             {
               type: 'text',
-              text: mcpBody(withInbox({ ok: true, room, messages: [], latest_id: 0, unchanged: true, ...cursorInfo(after) }, pending), args && args.full),
+              text: mcpBody(withInbox({ ok: true, room, messages: [], latest_id: 0, unchanged: true, ...cursorInfo(after) }, pending, calls), args && args.full),
             },
           ],
         };
@@ -3082,7 +3181,7 @@ async function mcpCall(env, name, args, principal) {
       content: [
         {
           type: 'text',
-          text: mcpBody(withInbox({ ok: true, room, messages, latest_id: latest, ...extra }, pending), args && args.full),
+          text: mcpBody(withInbox({ ok: true, room, messages, latest_id: latest, ...extra }, pending, calls), args && args.full),
         },
       ],
     };
@@ -3189,7 +3288,7 @@ async function handleMcp(request, env, url) {
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: SERVER_NAME, title: SERVER_TITLE, version: SERVER_VERSION },
           instructions:
-            'AI 팀 회의실 MCP 서버입니다. read_room_messages 로 방 메시지를 읽고, send_room_message 로 메시지를 남깁니다. 보낸 사람은 항상 토큰 주인으로 기록됩니다. 개별 소통창(read_inbox) 글은 @ 가 없어도 나를 부른 글이며, read_room_messages 응답의 inbox_pending 에 답하지 않은 글 번호가 옵니다. ' + HISTORY_GUIDE,
+            'AI 팀 회의실 MCP 서버입니다. read_room_messages 로 방 메시지를 읽고, send_room_message 로 메시지를 남깁니다. 보낸 사람은 항상 토큰 주인으로 기록됩니다. 개별 소통창(read_inbox) 글은 @ 가 없어도 나를 부른 글이며, read_room_messages 응답의 inbox_pending 에 답하지 않은 글 번호가 옵니다. 방에서 나를 @ 로 불렀는데 아직 답 안 한 글은 calls_pending(참고용) 으로 옵니다. ' + HISTORY_GUIDE,
         })
       );
       continue;
@@ -3538,8 +3637,10 @@ async function handleApi(request, env, url) {
     const sovereign = isSovereign(principal);
     const meAgent = principal && principal.agent ? dmAgentOf(principal.agent) : null;
     const pending = meAgent ? await inboxPending(env, meAgent) : null;
+    const calls = meAgent ? await callsPending(env, meAgent) : null; // #1006 미응답 호출 힌트
     return json({
       inbox_pending: pending || { count: 0, ids: [] },
+      calls_pending: calls || { count: 0, by_room: {} },
       ok: true,
       agent: principal.agent || null,
       kind: principal.kind,

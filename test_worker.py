@@ -394,6 +394,18 @@ TESTS = r"""
   ok('agentAliases: 피클2호 = 지금+옛 이름', al2.indexOf('피클2호')===0 && al2.indexOf('외문집사')>0 && al2.indexOf('PM')>0, al2.join(','));
   ok('agentAliases: 별칭 없는 이름은 자기만', agentAliases('닷봇').join(',') === '닷봇', agentAliases('닷봇').join(','));
 
+  // 13c. textMentions — #1006 미응답 호출 감지(#994 교훈: 다중 @·본문 중간·옛 이름 / 코드·인용·이메일·더 긴 이름 오탐 방지)
+  var cl = agentAliases('클로드'); var gp = agentAliases('지피티');
+  ok('mention: 쉼표 없는 다중 @ (지피티 잡힘)', textMentions('@피클1호 @지피티 @보스 확인요', gp) === true, '');
+  ok('mention: 쉼표 없는 다중 @ (클로드 아님)', textMentions('@피클1호 @지피티 @보스 확인요', cl) === false, '');
+  ok('mention: 본문 중간 호출', textMentions('작업 끝났으니 @클로드 확인 부탁', cl) === true, '');
+  ok('mention: 옛 이름 @군사 = 클로드', textMentions('@군사 이거 봐줘', cl) === true, '');
+  ok('mention: 인라인 코드 속 @ 는 제외', textMentions('`@클로드` 는 멘션 아님', cl) === false, '');
+  ok('mention: 코드블록 속 @ 는 제외', textMentions('```\n@클로드\n```', cl) === false, '');
+  ok('mention: 이메일 foo@지피티.com 오탐 방지', textMentions('메일 foo@지피티.com 로', gp) === false, '');
+  ok('mention: 더 긴 이름(@군사단) 오탐 방지', textMentions('@군사단 회의 공지', cl) === false, '');
+  ok('mention: @보스만 있으면 클로드 아님', textMentions('@보스 보고합니다', cl) === false, '');
+
   // 14. tools/call send → sender 람쥐
   r = await __handler.fetch(makeReq('https://x.pages.dev/mcp', {method:'POST', headers:{authorization:'Bearer ' + pallyToken}, body:{jsonrpc:'2.0', id:3, method:'tools/call', params:{name:'send_room_message', arguments:{room:'general', content:'팰리 인사', sender:'CEO'}}}}), env);
   var call = JSON.parse(r.body);
