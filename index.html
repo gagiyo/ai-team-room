@@ -316,6 +316,19 @@
   .ufill{height:100%;border-radius:6px;transition:width .4s ease}
   .ureset{font-size:10.5px;color:var(--muted);margin-top:2px}
   .uline{font-size:11.5px;color:#aab4c4;margin-top:4px;line-height:1.45}
+  /* 비용 표시 (#1028 add-only) */
+  .ucost{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+  .ucost .uchead{font-weight:700;font-size:12.5px;color:#e6ebf2;margin:2px 2px 6px}
+  .ucost .unote{color:#7f8aa0;font-weight:400}
+  .uctot{font-size:12px;color:#cfd7e4;margin:3px 2px}
+  .uctot b{color:#e6ebf2}
+  .uinc{color:#ffc861;font-size:11px}
+  .ucprov .est{color:#9aa6ba}
+  .ustat{font-size:10px;padding:0 5px;border-radius:7px;margin-left:4px;vertical-align:middle}
+  .ustat.verified{background:#1f3a2b;color:#7fe0a8}
+  .ustat.unknown{background:#39414f;color:#9fb0c8}
+  .ustat.bundle{background:#2d3550;color:#b9c3ff}
+  .ucnote{color:#7f8aa0;font-style:italic;margin-top:6px}
   .uline.err{color:#ff8a8a}
   .ustale{color:#ffd27a;font-size:12px;margin:2px 4px 8px}
   .uempty{font-size:12.5px;color:#aab4c4;line-height:1.7;padding:8px 6px}
@@ -824,7 +837,7 @@
     </section>
 
     <div class="sidefoot">
-      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.33.0</span></div>
+      <div class="who"><span class="dot" id="statusDot"></span><span id="statusText">연결 중…</span><span id="appVer" class="ver">v1.34.0</span></div>
       <a href="#" id="membersLink">멤버 상태 (마지막 활동)</a>
       <a href="#" id="docsLink">AI 접속 안내 (API)</a>
       <a href="#" id="logoutLink">나가기 (비밀번호 지우기)</a>
@@ -2349,6 +2362,45 @@
     if (hidden.length) out += '<div class="uhid" title="' + esc(hidden.join(', ')) + '">연결 안 된 서비스 ' + hidden.length + '개는 숨겼습니다.</div>';
     return out || '<div class="uline">표시할 사용량이 없습니다.</div>';
   }
+  /* ---------- 비용 표시 (add-only, #1028 · 보스 12-25 승인) ----------
+     payload.data.cost_summary 가 있을 때만 사용량 패널 하단에 보여 준다. 없으면 기존 화면 그대로(회귀 無).
+     실제 결제(billing)와 토큰 환산(estimate)은 절대 합산하지 않고 나란히만 표시. 미확인은 null → '미확인'(0 아님). */
+  function costMoney(cur, v){
+    if (v === null || v === undefined || v === '') return '미확인';
+    var n = Number(v);
+    if (!isFinite(n)) return '미확인';
+    return (cur ? esc(cur) + ' ' : '') + (Math.round(n * 100) / 100);
+  }
+  function costStatusLabel(s){
+    return s === 'verified' ? '확인' : (s === 'bundle' ? '묶음' : '미확인');
+  }
+  function costSummaryHtml(cs){
+    if (!cs || typeof cs !== 'object') return '';
+    var out = '<div class="ucost"><div class="uchead">💳 비용 · ' + esc(cs.month || '') +
+      (cs.as_of ? ' <span class="unote">(기준 ' + esc(kstFull(cs.as_of)) + ')</span>' : '') + '</div>';
+    var ct = cs.currency_totals || {};
+    Object.keys(ct).forEach(function(cur){
+      var t = ct[cur] || {};
+      var line = '순지출 <b>' + costMoney(cur, (t.net === undefined ? null : t.net)) + '</b>';
+      if (t.gross !== undefined || t.refund !== undefined){
+        line += ' <span class="unote">(gross ' + costMoney(cur, t.gross) +
+          (t.refund ? ' − 환불 ' + costMoney(cur, t.refund) : '') + ')</span>';
+      }
+      if (t.incomplete) line += ' <span class="uinc">· 미확인 포함(불완전)</span>';
+      out += '<div class="uctot">' + line + '</div>';
+    });
+    (cs.providers || []).forEach(function(p){
+      if (!p) return;
+      var b = p.billing || {}, e = p.estimate || {};
+      out += '<div class="ucard ucprov"><div class="uname">' + esc(p.label || p.group || '?') + '</div>' +
+        '<div class="uline">실제 결제 ' + costMoney(b.currency, (b.net === undefined ? null : b.net)) +
+        (b.status ? ' <span class="ustat ' + esc(b.status) + '">' + esc(costStatusLabel(b.status)) + '</span>' : '') + '</div>' +
+        '<div class="uline est">토큰 환산(추정) ' + costMoney(e.currency, (e.amount === undefined ? null : e.amount)) +
+        ((e.source || e.coverage) ? ' <span class="unote">(' + esc([e.source, e.coverage].filter(Boolean).join('·')) + ')</span>' : '') + '</div></div>';
+    });
+    if (cs.note) out += '<div class="uline ucnote">' + esc(cs.note) + '</div>';
+    return out + '</div>';
+  }
   function renderUsage(d){
     var snap = d && d.latest;
     if (!snap){
@@ -2364,7 +2416,8 @@
     elUsageBody.innerHTML =
       (ageMin > 60 ? '<div class="ustale">⚠ ' + ageMin + '분 전 값입니다. PC가 꺼져 있거나 보고 작업이 멈췄을 수 있습니다.</div>' : '') +
       '<div class="ubox"><div class="uhead"><span>' + (ageMin <= 1 ? '방금' : ageMin + '분 전') + (data.tool ? ' · ' + esc(data.tool) : '') + '</span>' +
-      '<button type="button" id="usageReload">🔄 다시 불러오기</button></div>' + usageTextHtml(text) + '</div>';
+      '<button type="button" id="usageReload">🔄 다시 불러오기</button></div>' + usageTextHtml(text) + '</div>' +
+      (data.cost_summary ? costSummaryHtml(data.cost_summary) : ''); // #1028 add-only: 있을 때만
     var rb = $('usageReload');
     if (rb) rb.addEventListener('click', loadUsage);
   }

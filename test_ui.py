@@ -78,7 +78,7 @@ PROJECT_FUNCS = "\n".join(
     for n in ("normText", "projectNames", "projectTerms", "projectInText", "messageById", "projectOf", "projectCounts",
               "projectLabel", "isProjectFilterActive", "matchProject", "hslToHex", "roomColor",
               "roomLabel", "monPlace", "seenKey", "seenOf", "isBossSender", "overviewCounts", "canonSender", "ageTier",
-              "dmSeen", "dmSeenOf", "dmUnreadCount", "projectHome")
+              "dmSeen", "dmSeenOf", "dmUnreadCount", "projectHome", "costMoney", "costStatusLabel")
 )
 
 TESTS = r"""
@@ -178,6 +178,13 @@ ok('name: 옛 이름 표시 변환', canonSender('책사')==='듀엣' && canonSe
 ok('name: 새 이름은 그대로', canonSender('피클1호')==='피클1호' && canonSender('듀엣')==='듀엣' && canonSender('지피티')==='지피티', canonSender('피클1호'));
 
 // 프로젝트 홈 방(옵션1, #1027): 무림AI 컴퍼니는 운영, 나머지는 개발 — 개발 목록에서 운영 홈 프로젝트는 빠진다
+// 비용 표시(#1028): 미확인은 null→'미확인'(0 아님), 상태 라벨
+var esc = function(s){ return String(s); };
+ok('cost: null·undefined·빈값은 미확인', costMoney('USD', null)==='미확인' && costMoney('USD', undefined)==='미확인' && costMoney('USD','')==='미확인', costMoney('USD', null));
+ok('cost: 0은 미확인 아님', costMoney('USD', 0)==='USD 0', costMoney('USD', 0));
+ok('cost: 금액 반올림·통화', costMoney('USD', 22.005)==='USD 22.01' && costMoney('', 20)==='20', costMoney('USD', 22.005));
+ok('cost: 상태 라벨', costStatusLabel('verified')==='확인' && costStatusLabel('bundle')==='묶음' && costStatusLabel('unknown')==='미확인' && costStatusLabel()==='미확인', costStatusLabel('verified'));
+
 ok('home: 무림AI 컴퍼니=운영', projectHome('무림AI 컴퍼니')==='ops', projectHome('무림AI 컴퍼니'));
 ok('home: 그 외는 개발', projectHome('사이즈핏')===PROJECT_ROOM && projectHome('ebook')===PROJECT_ROOM, projectHome('사이즈핏'));
 ok('home: 개발 목록은 무림AI 컴퍼니 제외',
