@@ -38,6 +38,8 @@
 - **REST 중앙 가드(기본 전면 차단, 지피티 검수 #1061·#1066)**: isReadOnly 면 신원 확인 `GET /api/me` 하나만 허용하고 그 밖의 모든 REST(조회 포함: rooms·messages·overview·usage·history, admin, 모든 쓰기)는 **403**. `/api/presence` 는 가드보다 먼저 처리되는 공개 엔드포인트라, read_only 토큰이 붙은 경우엔 별도로 403 처리(무인증 공개 접근은 유지). 실제 조회는 MCP `get_murim_context` 로만.
 - **역사관 조회(실제 페이지네이션, 지피티 #1068)**: read_only 의 read_history/get_murim_context(history) 는 최신→과거 순 `cursor`(그 id 보다 과거) + `limit`(기본 50·최대 200)로 페이지를 끊고, 더 있으면 `has_more:true` + `next_cursor`(다음 페이지 시작 id)를 준다. 미완성 조회를 완료처럼 보이지 않게 한다. (SQL-level 최적화는 후속; 기능상 페이지네이션은 이로써 완결)
 - **인용 원문 가시성(지피티 #1068)**: read_only 경로의 답글 인용(`reply_to`)은 부모의 `hidden_at`/`deleted_at` 를 검사해 숨김·삭제된 원문은 인용하지 않는다(생략). DM 부모는 소유 검증이 어려워 인용 자체를 생략(fail closed). listInbox 는 read_only 에 `hidden_at` 도 제외. 레거시(비 read_only) 인용 동작은 그대로 보존.
+- **직접 목록 가시성(지피티 #1070)**: read_only 의 listMessages 는 `hidden_at` 뿐 아니라 `deleted_at is null` 도 적용(삭제 tombstone 도 직접 목록에서 제외). 스키마(숨김·삭제 열) 확인이 실패하면 read_only 는 빈 목록 반환(fail closed). 레거시 tombstone 동작은 보존.
+- **역사관 SQL 레벨 ACL(지피티 #1070)**: read_only 역사관은 전역 LIMIT 뒤 JS 필터가 아니라, SQL 에서 `project in (허용)` WHERE + id 커서 + `order by id desc limit N+1` 로 조회(`historyScoped`). 미허용 프로젝트 기록이 아무리 많아도 허용 기록이 밀려나지 않고, 커서가 전체 데이터에서 완결된다. milestones 도 허용 프로젝트로 스코프.
 - **검증 사본 신선도·출처(지피티 #1066·#1068)**: `as_of` 는 미래 시각 등록 거부, 읽을 때 미래/30일 초과/누락이면 `stale:true`. 출처 메타(`version`+`hash`+`source_url`)가 모두 있어야 `status:'ok'`·`verified:true`, 하나라도 없으면 `status:'unverified'`. 쓰기는 sovereign 전용이라 저장된 사본은 정의상 보스 승인본(updated_by 기록).
 - `read_inbox`: read_only 는 **본인 수신함만**(기존 `canUseInbox` 가 non-sovereign=본인만 이미 강제; read_only 는 non-sovereign).
 - `read_history`: `allow.projects` 에 든 프로젝트만. 없는/미승인 프로젝트 → 결과 제외.

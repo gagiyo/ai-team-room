@@ -60,7 +60,7 @@ globalThis.crypto = {
 // ---- 메모리 D1 ----
 function makeEnv(){
   var db = {
-    messages: [], nextId: 1, tokens: [], nextTokenId: 1, limits: {}, cols: {}, meta: {}, indexes: [], usage: [], nextUsageId: 1, refdocs: {}, rooms: [
+    messages: [], nextId: 1, tokens: [], nextTokenId: 1, limits: {}, cols: {}, meta: {}, indexes: [], usage: [], nextUsageId: 1, refdocs: {}, history: [], rooms: [
       {slug:'general', name:'종합 회의실', description:'모두 함께', position:1},
       {slug:'insurance', name:'보험·마케팅', description:'보험', position:2}
     ]
@@ -210,6 +210,23 @@ function makeEnv(){
           return Promise.resolve({results: db.usage.slice().sort(function(a,b){ return b.id - a.id; }).slice(0, 12)});
         if (s.indexOf('from reference_docs') !== -1)
           return Promise.resolve({results: Object.keys(db.refdocs).sort().map(function(k){ return db.refdocs[k]; })});
+        if (s.indexOf('from history_points') !== -1) {
+          // #1070 SQL 레벨 스코핑 모사: 문자열 파라미터=허용 프로젝트, 숫자=cursor/ids/limit
+          var hrows = db.history.slice();
+          var strs = params.filter(function(p){ return typeof p === 'string'; });
+          if (strs.length) hrows = hrows.filter(function(r){ return strs.indexOf(r.project) >= 0; });
+          var nums = params.filter(function(p){ return typeof p === 'number'; });
+          if (s.indexOf('id in (') !== -1) {
+            hrows = hrows.filter(function(r){ return nums.indexOf(r.id) >= 0; });
+          } else {
+            var lim = nums.length ? nums[nums.length - 1] : 50;
+            var cur = s.indexOf('id < ?') !== -1 && nums.length >= 2 ? nums[nums.length - 2] : 0;
+            if (cur) hrows = hrows.filter(function(r){ return r.id < cur; });
+            hrows.sort(function(a, b){ return b.id - a.id; });
+            hrows = hrows.slice(0, lim);
+          }
+          return Promise.resolve({results: hrows});
+        }
         return Promise.resolve({results: []});
       },
       run: function(){
@@ -620,10 +637,22 @@ TESTS = r"""
   ok('legacy: 숨김 부모 인용 보존', findMsg(ld,9103) && findMsg(ld,9103).reply_to && findMsg(ld,9103).reply_to.content === 'SYNTH_HIDDEN_PARENT', JSON.stringify(findMsg(ld,9103)||{}).slice(0,120));
   // 합성 메시지 정리 — 뒤의 cleanup/hidden 테스트를 오염시키지 않게 제거
   env.DB._raw.messages = env.DB._raw.messages.filter(function(m){ return m.id < 9100; });
-  // (지피티 #1068) 역사관 통합조회 — 실제 커서 페이지네이션(limit/cursor/has_more/next_cursor)
+  // (지피티 #1068/#1070) 역사관 — SQL 레벨 ACL: 허용 프로젝트만, 미허용은 id 가 더 커도(전역이면 먼저일) 제외
+  env.DB._raw.history.push({id:7001, project:'무림AI 컴퍼니', happened_at:'2026-12-26', kind:'note', title:'allowed-1', detail:'', lesson:'', impact:0, source:'room', source_ref:'', msg_id:null, created_by:'클로드', created_at:'2026-12-26', updated_at:null});
+  env.DB._raw.history.push({id:7002, project:'무림AI 컴퍼니', happened_at:'2026-12-26', kind:'note', title:'allowed-2', detail:'', lesson:'', impact:0, source:'room', source_ref:'', msg_id:null, created_by:'클로드', created_at:'2026-12-26', updated_at:null});
+  env.DB._raw.history.push({id:7999, project:'사이즈핏', happened_at:'2026-12-26', kind:'note', title:'DISALLOWED', detail:'', lesson:'', impact:0, source:'room', source_ref:'', msg_id:null, created_by:'클로드', created_at:'2026-12-26', updated_at:null});
   r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'history', limit:200}}});
   var hd = JSON.parse(JSON.parse(r.body).result.content[0].text);
-  ok('ro: history 통합조회 동작', hd.ok === true && hd.data && hd.data.ok === true, JSON.stringify(hd).slice(0,120));
+  var hpts = (hd.data && hd.data.points) || [];
+  ok('ro: history 허용 프로젝트만', hd.ok === true && hpts.length === 2 && hpts.every(function(p){return p.title !== 'DISALLOWED';}), JSON.stringify(hpts).slice(0,160));
+  // 커서 페이지네이션: limit 1 → has_more + next_cursor, 다음 페이지로 나머지
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'history', limit:1}}});
+  var hp1 = JSON.parse(JSON.parse(r.body).result.content[0].text).data;
+  ok('ro: history 커서 1페이지', hp1.points.length === 1 && hp1.has_more === true && hp1.next_cursor, JSON.stringify(hp1).slice(0,160));
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'history', limit:1, cursor:hp1.next_cursor}}});
+  var hp2 = JSON.parse(JSON.parse(r.body).result.content[0].text).data;
+  ok('ro: history 커서 2페이지 중복없음', hp2.points.length === 1 && hp2.points[0].id !== hp1.points[0].id, JSON.stringify(hp2).slice(0,160));
+  env.DB._raw.history = [];
   // fail closed — 만료 토큰 401 (해시 유지, expires_at 만 과거로)
   env.DB._raw.tokens.forEach(function(t){ if (t.id === roId) t.expires_at = '2000-01-01T00:00:00.000Z'; });
   r = await mcp(roTok, {method:'tools/list'});

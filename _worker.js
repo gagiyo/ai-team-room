@@ -1215,8 +1215,12 @@ async function getRoom(env, slug) {
 
 async function listMessages(env, slug, after, limit, before, opts) {
   const includeHidden = !!(opts && opts.includeHidden);
+  const ro = isReadOnly(opts && opts.principal);
   const schemaOk = await ensureMessageSchema(env);
-  const hidden = schemaOk && !includeHidden ? ' and m.hidden_at is null' : '';
+  // 읽기 전용은 스키마(숨김·삭제 열) 확인이 안 되면 아무것도 반환하지 않는다(fail closed·지피티 #1070)
+  if (ro && !schemaOk) return { messages: [], latest: 0, oldest: 0, has_more: false };
+  // 읽기 전용은 숨김뿐 아니라 삭제(tombstone)도 직접 목록에서 제외. 레거시는 기존대로 tombstone 유지.
+  const hidden = (schemaOk && !includeHidden ? ' and m.hidden_at is null' : '') + (ro ? ' and m.deleted_at is null' : '');
   const SELECT = `select m.*, a.filename as att_filename, a.mime_type as att_mime_type, a.size as att_size
          from messages m
          left join attachments a on a.id = m.attachment_id`;
@@ -2914,6 +2918,49 @@ async function historyAll(env) {
   return { ok: true, points: (points && points.results) || [], milestones };
 }
 
+// 읽기 전용 역사관 조회(지피티 #1070) — 전역 LIMIT 뒤 JS 필터가 아니라, SQL 에서 허용 프로젝트 WHERE + id 커서/정렬/LIMIT+1 로 완결.
+//   allowed 가 비면 아무것도 없음. ids 가 오면 그 id 들을 허용 프로젝트 안에서만 돌려준다.
+async function historyScoped(env, allowed, opts) {
+  if (!allowed || !allowed.length) return { points: [], milestones: [], has_more: false, next_cursor: null };
+  const o = opts || {};
+  const limit = Math.min(Math.max(parseInt(o.limit || 50, 10) || 50, 1), 200);
+  const cursor = o.cursor != null && o.cursor !== '' ? (parseInt(o.cursor, 10) || 0) : 0;
+  const ph = allowed.map(() => '?').join(',');
+  const cols = 'id, project, happened_at, kind, title, detail, lesson, impact, source, source_ref, msg_id, created_by, created_at, updated_at';
+  let points = [];
+  let has_more = false, next_cursor = null;
+  if (Array.isArray(o.ids) && o.ids.length) {
+    const idPh = o.ids.map(() => '?').join(',');
+    const res = await env.DB.prepare(
+      `select ${cols} from history_points where project in (${ph}) and id in (${idPh}) order by id desc limit 200`
+    ).bind(...allowed, ...o.ids).all();
+    points = (res && res.results) || [];
+  } else {
+    const params = [...allowed];
+    let where = `where project in (${ph})`;
+    if (cursor > 0) { where += ' and id < ?'; params.push(cursor); }
+    params.push(limit + 1);
+    const res = await env.DB.prepare(
+      `select ${cols} from history_points ${where} order by id desc limit ?`
+    ).bind(...params).all();
+    let rows = (res && res.results) || [];
+    has_more = rows.length > limit;
+    if (has_more) rows = rows.slice(0, limit);
+    if (has_more && rows.length) next_cursor = rows[rows.length - 1].id;
+    points = rows;
+  }
+  let miles = { results: [] };
+  try {
+    miles = await env.DB.prepare(
+      `select m.id, m.project, m.msg_id, m.title, m.created_by, m.created_at,
+              coalesce(m.msg_at, (select created_at from messages where id = m.msg_id), m.created_at) as at
+         from project_milestones m where m.project in (${ph}) order by m.project, at, m.id`
+    ).bind(...allowed).all();
+  } catch (e) { miles = { results: [] }; }
+  const milestones = ((miles && miles.results) || []).map((r) => ({ ...r, project: r.project === '브랜드커넥트' ? '네이버 자동화' : r.project }));
+  return { points, milestones, has_more, next_cursor };
+}
+
 async function historyAdd(env, principal, body) {
   if (!historyCanWrite(principal)) return { status: 403, error: '역사관 기록은 참여 AI(개인 토큰)와 보스만 할 수 있습니다.' };
   const parsed = historyInput(body || {}, false);
@@ -3227,33 +3274,31 @@ async function mcpCall(env, name, args, principal) {
   if (name === 'read_history' || name === 'add_history_point' || name === 'update_history_point') {
     if (!(await ensureHistorySchema(env))) return { content: [{ type: 'text', text: '역사관 저장소를 준비하지 못했습니다.' }], isError: true };
     if (name === 'read_history') {
-      const all = await historyAll(env);
-      // #1049 읽기 전용 토큰은 승인된 프로젝트만 본다(미지정이면 비운다).
       const ro = isReadOnly(principal);
-      const allPoints = ro ? all.points.filter((p) => readOnlyAllowsProject(principal, p.project)) : all.points;
-      const allMiles = ro ? all.milestones.filter((m) => readOnlyAllowsProject(principal, m.project)) : all.milestones;
       const project = String((args && args.project) || '').trim();
-      let points = project ? allPoints.filter((p) => p.project === project) : allPoints;
-      if (args && args.impact_only) points = points.filter((p) => p.impact === 1);
-      const milestones = project ? allMiles.filter((m) => m.project === project) : allMiles;
-      const projects = Array.from(new Set(allPoints.map((p) => p.project).concat(allMiles.map((m) => m.project))));
-      // v1.29.0 가볍게: 기본은 한 줄 목록(번호·때·종류·★·제목·배운 점·기록자). 자세히는 ids 로 골라 받거나 full: true.
       const ids = Array.isArray(args && args.ids) ? args.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50) : [];
-      if (ids.length) points = points.filter((p) => ids.includes(p.id));
-      // 읽기 전용: 실제 커서 페이지네이션(지피티 #1068). 최신→과거 순으로 cursor(그 id 보다 과거)부터 limit 개.
-      //   next_cursor 로 다음 페이지를 이어 읽을 수 있고, 미완성 조회를 완료처럼 보여 주지 않는다.
+      let points, milestones, projects;
       let roMore = false, roNextCursor = null;
-      if (ro && !ids.length) {
-        const roLimit = Math.min(Math.max(parseInt((args && args.limit) || 50, 10) || 50, 1), 200);
-        const cursor = args && args.cursor != null && args.cursor !== '' ? (parseInt(args.cursor, 10) || 0) : 0;
-        let ordered = points.slice().sort((a, b) => b.id - a.id); // 최신 먼저
-        if (cursor > 0) ordered = ordered.filter((p) => p.id < cursor); // 커서보다 과거만
-        roMore = ordered.length > roLimit;
-        const page = ordered.slice(0, roLimit);
-        if (roMore && page.length) roNextCursor = page[page.length - 1].id;
-        const pageIds = new Set(page.map((p) => p.id));
-        points = points.filter((p) => pageIds.has(p.id));
+      if (ro) {
+        // 읽기 전용: SQL 레벨에서 허용 프로젝트 WHERE + id 커서/LIMIT 로 완결(전역 LIMIT 뒤 JS 필터 금지·지피티 #1070).
+        const allowedAll = principal.allow && Array.isArray(principal.allow.projects) ? principal.allow.projects : [];
+        const scopeProjects = project ? allowedAll.filter((p) => p === project) : allowedAll;
+        const scoped = await historyScoped(env, scopeProjects, { project: project, ids: ids, cursor: args && args.cursor, limit: args && args.limit });
+        points = scoped.points;
+        if (args && args.impact_only) points = points.filter((p) => p.impact === 1);
+        milestones = scoped.milestones;
+        projects = Array.from(new Set(points.map((p) => p.project).concat(milestones.map((m) => m.project))));
+        roMore = scoped.has_more; roNextCursor = scoped.next_cursor;
+      } else {
+        const all = await historyAll(env);
+        let pts = project ? all.points.filter((p) => p.project === project) : all.points;
+        if (args && args.impact_only) pts = pts.filter((p) => p.impact === 1);
+        if (ids.length) pts = pts.filter((p) => ids.includes(p.id));
+        points = pts;
+        milestones = project ? all.milestones.filter((m) => m.project === project) : all.milestones;
+        projects = Array.from(new Set(all.points.map((p) => p.project).concat(all.milestones.map((m) => m.project))));
       }
+      // v1.29.0 가볍게: 기본은 한 줄 목록(번호·때·종류·★·제목·배운 점·기록자). 자세히는 ids 로 골라 받거나 full: true.
       const full = !!(args && args.full) || ids.length > 0;
       const rows = full
         ? points.map(compactMessage)
