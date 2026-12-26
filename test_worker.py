@@ -504,6 +504,30 @@ TESTS = r"""
   // 읽기 전용: 검증 사본 등록도 차단(쓰기)
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{authorization:'Bearer ' + roTok}, body:{key:'ledger', body:'x'}}), env);
   ok('ro: 사본 등록 차단', r.status === 403, r.status);
+  // (지피티 보강) 커서 무변경 — 같은 cursor 로 두 번 조회 → 같은 결과(부수효과로 커서가 움직이지 않음)
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'room_messages', room:'general', cursor:0, limit:3}}});
+  var p1 = JSON.parse(JSON.parse(r.body).result.content[0].text).data;
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'room_messages', room:'general', cursor:0, limit:3}}});
+  var p2 = JSON.parse(JSON.parse(r.body).result.content[0].text).data;
+  ok('ro: 커서 무변경(반복 조회 안정)', p1.latest_id === p2.latest_id && p1.messages.length === p2.messages.length, p1.latest_id + '/' + p2.latest_id);
+  // (지피티 보강) 다중 JSON-RPC 배치 — 읽기+쓰기 섞어도 쓰기만 차단
+  r = await __handler.fetch(makeReq('https://x.pages.dev/mcp', {method:'POST', headers:{authorization:'Bearer ' + roTok}, body:[
+    {jsonrpc:'2.0', id:1, method:'tools/list'},
+    {jsonrpc:'2.0', id:2, method:'tools/call', params:{name:'send_room_message', arguments:{room:'general', content:'배치시도'}}}
+  ]}), env);
+  var batch = JSON.parse(r.body);
+  var bList = batch.filter(function(x){return x.id===1;})[0];
+  var bWrite = batch.filter(function(x){return x.id===2;})[0];
+  ok('ro: 배치 — 읽기 통과·쓰기 차단', Array.isArray(batch) && (bList.result.tools||[]).length===5 && bWrite.error && bWrite.error.code===-32601, r.body.slice(0,140));
+  // (지피티 보강) 조회는 부수효과 없음 — 조회 전후 글 수 불변
+  var before = env.DB._raw.messages.length;
+  await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages?limit=5', {headers:{authorization:'Bearer ' + roTok}}), env);
+  await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'room_messages', room:'general'}}});
+  ok('ro: 조회는 부수효과 없음(글 수 불변)', env.DB._raw.messages.length === before, before + '->' + env.DB._raw.messages.length);
+  // (지피티 보강) 잘못된 allow/expiry 로 발급해도 안전 — allow 무시·만료 없음, 크래시 없음
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:'not-an-object', expires_days:-5}}), env);
+  var bad = JSON.parse(r.body);
+  ok('ro: 잘못된 allow/expiry 안전 발급', r.status===201 && bad.tokens[0].scope==='read_only' && !bad.tokens[0].expires_at, r.body.slice(0,140));
   // fail closed — 만료 토큰 401 (해시 유지, expires_at 만 과거로)
   env.DB._raw.tokens.forEach(function(t){ if (t.id === roId) t.expires_at = '2000-01-01T00:00:00.000Z'; });
   r = await mcp(roTok, {method:'tools/list'});
