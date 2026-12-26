@@ -25,6 +25,7 @@
   - `scope` NULL/'' → **레거시 개인토큰**: 동작 완전 불변.
   - `scope === 'read_only'` → 읽기 전용 principal. `authenticate` 가 `{agent, kind:'agent', scope:'read_only', allow, tokenId}` 반환.
   - 그 외 알 수 없는 scope 값 → **fail closed**(401, 권한 없음). 미래/변조 scope 가 권한을 넓히지 못하게.
+- 발급 엄격 검증(지피티 #1061): `scope` 는 정확히 `'read_only'` 만(오타 `'readonly'` 등은 400 — 쓰기 토큰으로 승격 금지), `allow` 는 `{rooms?:[], projects?:[], ledger?:bool}` 구조만(그 외 400), `expires_days` 는 1~365 필수(미지정·음수·과대 400 — 무만료 금지). `scope` 미제공이면 기존 일반 토큰.
 - 만료(`expires_at` 지남)·폐기(`revoked=1`)·미등록 → **fail closed**(401).
 - 발신자 고정: read_only 는 sender 가 토큰 주인으로 강제(기존 kind=agent 규칙 그대로). 토큰 원문은 로깅·응답 금지(해시만).
 
@@ -32,7 +33,7 @@
 - 헬퍼 `isReadOnly(principal)` = `principal.scope === 'read_only'`.
 - **MCP `tools/list`**: isReadOnly 면 읽기 허용목록(read_room_messages·get_presence·read_inbox·read_history·get_murim_context)만 반환.
 - **MCP `tools/call`**: isReadOnly 면 허용목록에 없는 이름(숨은 도구·쓰기도구 직접 호출 포함) → rpcError fail-closed. `mcpCall` 진입 전·내부 둘 다에서 재검증.
-- **REST 중앙 가드**: isReadOnly 면 승인된 GET 조회만 허용. POST/PATCH/DELETE, `/api/admin/*`(토큰발급·관리키), 승인/보류 변경, 게시·답글, 역사관 등록/수정, batch, 타 AI 개별창 → **403**.
+- **REST 중앙 가드(기본 전면 차단, 지피티 검수 #1061)**: isReadOnly 면 신원 확인 `GET /api/me` 하나만 허용하고 그 밖의 모든 REST(조회 포함: rooms·messages·overview·usage·history, admin, 모든 쓰기)는 **403**. 실제 조회는 MCP `get_murim_context` 로만 하여 방·프로젝트 범위를 서버가 강제한다. (초기 "GET 전부 허용"은 방 범위를 REST 로 우회할 수 있어 폐기)
 - `read_inbox`: read_only 는 **본인 수신함만**(기존 `canUseInbox` 가 non-sovereign=본인만 이미 강제; read_only 는 non-sovereign).
 - `read_history`: `allow.projects` 에 든 프로젝트만. 없는/미승인 프로젝트 → 결과 제외.
 - hidden/deleted 원문: read_only 응답에서 제외(원문 노출 금지).
@@ -42,7 +43,7 @@
 - 신규 MCP 도구(+선택: `GET /api/context`). 인자: `resource, scope, cursor, limit`.
 - `resource` ∈ `room_messages | presence | inbox | history | canon | ledger`.
   - room_messages/presence/inbox/history → 기존 읽기 경로 **재사용**(권한·커서 그대로).
-  - canon(정본)/ledger(업무대장) → **검증 사본 테이블만** 읽음. 라이브 GitHub 접근 안 함. 사본 없으면 `status:'UNAVAILABLE'`.
+  - canon(정본)/ledger(업무대장) → **검증 사본 테이블만** 읽음. 라이브 GitHub 접근 안 함. 사본 없으면 `status:'UNAVAILABLE'`. `as_of` 가 없거나 30일보다 오래되면 `stale:true`. **ledger 는 read_only 에 별도 허가(`allow.ledger===true`) 필요** — 없으면 `status:'FORBIDDEN'`(지피티 #1061).
 - 응답 봉투(일관 규약): 항목마다 `source_id, room|project, author, seen_at|confirmed_at, version|hash, cursor, has_more, stale, unconfirmed`. 최상위에 안내 `"읽음 ≠ 숙지/실행/완료"`.
 - 개인/금융/인증/비밀 필터 유지. 검토대기·기존 답글 상태 보호.
 
@@ -65,5 +66,11 @@
 8. canon/ledger: 사본 있음→조회, 없음→UNAVAILABLE.
 9. 기존 test_worker·test_ui 전부 회귀 통과.
 
-## 6. 진행 순서
-기준서(본 문서) → 지피티 리뷰 → 서버 구현(3-1~3-4) → 격리·회귀 테스트 → diff/커밋/롤백 계획 보고 → **보스 배포 승인** → (배포 후) 지피티 전용창 최소권한 연결·6단계 교육/24h 검증.
+## 6. 롤백 안전 절차 (지피티 #1061 — add-only 만으로는 안전하지 않음)
+구버전 worker 는 `scope` 열을 무시하므로 롤백 시 read_only 토큰이 일반 쓰기로 **승격**될 수 있다. 따라서:
+1. 실제 read_only 토큰은 배포 안정 확인 뒤에만 발급한다.
+2. 롤백이 필요하면 **발급된 read_only 토큰을 먼저 폐기**(`revoked=1` 은 구·신 버전 모두 인식 → 둘 다 401)한 뒤 롤백한다.
+3. 현재 발급된 read_only 토큰은 0개이므로 지금 시점의 롤백은 승격 위험이 없다.
+
+## 7. 진행 순서
+기준서(본 문서) → 지피티 리뷰 → 서버 구현 → 격리·회귀 테스트 → 지피티 재검수 → diff/커밋/롤백 계획 보고 → **보스 배포 승인** → (배포 후) 지피티 전용창 최소권한 연결·6단계 교육/24h 검증.

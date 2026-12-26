@@ -495,9 +495,20 @@ TESTS = r"""
   // 읽기 전용: REST 쓰기 403
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages', {method:'POST', headers:{authorization:'Bearer ' + roTok}, body:{content:'쓰기시도'}}), env);
   ok('ro: REST 쓰기 403', r.status === 403 && JSON.parse(r.body).error === 'read_only', r.status);
-  // 읽기 전용: REST GET 조회 허용
+  // 읽기 전용: REST 는 /api/me(신원)만 허용
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/me', {headers:{authorization:'Bearer ' + roTok}}), env);
+  ok('ro: REST /api/me 만 허용', r.status === 200 && JSON.parse(r.body).ok === true, r.status);
+  // 읽기 전용: 그 외 REST 조회는 전부 403(지피티 #1061 — 방 범위 우회 차단)
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms', {headers:{authorization:'Bearer ' + roTok}}), env);
-  ok('ro: REST GET 조회 허용', r.status === 200 && JSON.parse(r.body).ok === true, r.status);
+  ok('ro: REST /api/rooms 403', r.status === 403, r.status);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/insurance/messages', {headers:{authorization:'Bearer ' + roTok}}), env);
+  ok('ro: REST 미허용 방 글 403(누출 차단)', r.status === 403, r.status);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/overview', {headers:{authorization:'Bearer ' + roTok}}), env);
+  ok('ro: REST overview 403', r.status === 403, r.status);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/usage', {headers:{authorization:'Bearer ' + roTok}}), env);
+  ok('ro: REST usage 403', r.status === 403, r.status);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/history', {headers:{authorization:'Bearer ' + roTok}}), env);
+  ok('ro: REST history 403', r.status === 403, r.status);
   // 읽기 전용: REST admin 차단(관리키 발급 등)
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {headers:{authorization:'Bearer ' + roTok}}), env);
   ok('ro: REST admin 403', r.status === 403, r.status);
@@ -524,10 +535,31 @@ TESTS = r"""
   await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages?limit=5', {headers:{authorization:'Bearer ' + roTok}}), env);
   await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'room_messages', room:'general'}}});
   ok('ro: 조회는 부수효과 없음(글 수 불변)', env.DB._raw.messages.length === before, before + '->' + env.DB._raw.messages.length);
-  // (지피티 보강) 잘못된 allow/expiry 로 발급해도 안전 — allow 무시·만료 없음, 크래시 없음
-  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:'not-an-object', expires_days:-5}}), env);
-  var bad = JSON.parse(r.body);
-  ok('ro: 잘못된 allow/expiry 안전 발급', r.status===201 && bad.tokens[0].scope==='read_only' && !bad.tokens[0].expires_at, r.body.slice(0,140));
+  // (지피티 #1061) 엄격 검증 — 잘못된 allow → 400
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:'not-an-object', expires_days:30}}), env);
+  ok('ro: 잘못된 allow 400', r.status===400 && JSON.parse(r.body).error==='bad_allow', r.body.slice(0,120));
+  // (지피티 #1061) 잘못된 만료(음수) → 400
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:{rooms:['general']}, expires_days:-5}}), env);
+  ok('ro: 잘못된 만료 400', r.status===400 && JSON.parse(r.body).error==='bad_expires', r.body.slice(0,120));
+  // (지피티 #1061) 만료 미지정 → 400 (무만료 금지)
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:{rooms:['general']}}}), env);
+  ok('ro: 만료 미지정 400', r.status===400 && JSON.parse(r.body).error==='bad_expires', r.body.slice(0,120));
+  // (지피티 #1061) scope 오타 'readonly' → 400 (쓰기 승격 차단)
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'readonly', expires_days:30}}), env);
+  ok('ro: scope 오타 400(승격 차단)', r.status===400 && JSON.parse(r.body).error==='bad_scope', r.body.slice(0,120));
+  // (지피티 #1061) 오래된 as_of 사본 → stale=true
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'canon', title:'정본', body:'옛본문', version:'v0', as_of:'2000-01-01'}}), env);
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'canon'}}});
+  ok('ro: 오래된 사본 stale=true', JSON.parse(JSON.parse(r.body).result.content[0].text).stale === true, r.body.slice(0,160));
+  // (지피티 #1061) 업무대장(ledger) ACL — allow.ledger 없으면 FORBIDDEN
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'ledger', body:'대장', as_of:'2026-12-26'}}), env);
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'ledger'}}});
+  ok('ro: ledger 허가없음 FORBIDDEN', JSON.parse(JSON.parse(r.body).result.content[0].text).status === 'FORBIDDEN', r.body.slice(0,160));
+  // allow.ledger=true 토큰 발급 → ledger 조회 가능
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:{rooms:['general'], ledger:true}, expires_days:30}}), env);
+  var ledTok = JSON.parse(r.body).tokens[0].token;
+  r = await mcp(ledTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'ledger'}}});
+  ok('ro: ledger 허가있음 조회', JSON.parse(JSON.parse(r.body).result.content[0].text).status === 'ok', r.body.slice(0,140));
   // fail closed — 만료 토큰 401 (해시 유지, expires_at 만 과거로)
   env.DB._raw.tokens.forEach(function(t){ if (t.id === roId) t.expires_at = '2000-01-01T00:00:00.000Z'; });
   r = await mcp(roTok, {method:'tools/list'});
