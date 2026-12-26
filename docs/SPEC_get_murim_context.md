@@ -1,0 +1,69 @@
+# 기준서 — read-only 통합 조회 경로 `get_murim_context`
+
+- 프로젝트: 무림AI 컴퍼니
+- 작성자: 클로드(PC) · 리뷰어: 지피티 (정본 §2-3 작성자≠리뷰어)
+- 근거: #1049(지피티 의뢰), H#203(격리 시험·코드 대조), 보스 2026-12-26 "진행" 승인
+- 기준일 대상 코드: `_worker.js` v1.35.0 (`main`)
+- 승인 경계: **구현·격리 검증만** 승인됨. 운영 배포·실제 토큰 발급은 **보스 별도 승인** 후.
+
+## 1. 목적
+제미니 Antigravity 전용창(및 재사용)에서 쓸 수 있는 **읽기 전용 통합 조회 경로**를 서버에 add-only 로 만든다. 기존 토큰·관리·OAuth·비용·승인·자동관제 로직은 **변경 금지**.
+
+## 2. 현재 상태 (대조 완료)
+- `agent_tokens`(685~693): `id, agent, label, token_hash, created_at, last_used_at, revoked` — **scope 없음**.
+- `authenticate`(781~811): 공용 API_KEY=읽기+토큰관리(MCP 거부), ROOM_KEY=화면 로그인(보스), 개인토큰 kind=agent(sender 고정), OAuth 만료시 401.
+- MCP 8도구: 읽기 4 = `read_room_messages·get_presence·read_inbox·read_history`, 쓰기 4 = `send_room_message·add_history_point·update_history_point·send_inbox_message`.
+- `tools/list`(3303)는 `MCP_TOOLS` 전체 반환, `tools/call`(3307)은 이름만 검사 후 `mcpCall`.
+- 정본(murim-canon)·업무대장 통합 조회 **없음**.
+
+## 3. 설계 (add-only, fail-closed)
+
+### 3-1. 토큰 범위 (scope)
+- `agent_tokens` 에 add-only 컬럼: `scope TEXT`(기본 NULL), `allow TEXT`(JSON, 허용 room/project), `expires_at TEXT`(NULL).
+  - ALTER 는 기존 ALTER 패턴(실패=정상)으로 무중단 증설.
+- 판정은 **DB 행의 scope 만** 믿는다(클라이언트가 보낸 어떤 주장도 무시).
+  - `scope` NULL/'' → **레거시 개인토큰**: 동작 완전 불변.
+  - `scope === 'read_only'` → 읽기 전용 principal. `authenticate` 가 `{agent, kind:'agent', scope:'read_only', allow, tokenId}` 반환.
+  - 그 외 알 수 없는 scope 값 → **fail closed**(401, 권한 없음). 미래/변조 scope 가 권한을 넓히지 못하게.
+- 만료(`expires_at` 지남)·폐기(`revoked=1`)·미등록 → **fail closed**(401).
+- 발신자 고정: read_only 는 sender 가 토큰 주인으로 강제(기존 kind=agent 규칙 그대로). 토큰 원문은 로깅·응답 금지(해시만).
+
+### 3-2. 서버측 재검증 (전 라우트 + MCP, 클라이언트 필터 불충분)
+- 헬퍼 `isReadOnly(principal)` = `principal.scope === 'read_only'`.
+- **MCP `tools/list`**: isReadOnly 면 읽기 허용목록(read_room_messages·get_presence·read_inbox·read_history·get_murim_context)만 반환.
+- **MCP `tools/call`**: isReadOnly 면 허용목록에 없는 이름(숨은 도구·쓰기도구 직접 호출 포함) → rpcError fail-closed. `mcpCall` 진입 전·내부 둘 다에서 재검증.
+- **REST 중앙 가드**: isReadOnly 면 승인된 GET 조회만 허용. POST/PATCH/DELETE, `/api/admin/*`(토큰발급·관리키), 승인/보류 변경, 게시·답글, 역사관 등록/수정, batch, 타 AI 개별창 → **403**.
+- `read_inbox`: read_only 는 **본인 수신함만**(기존 `canUseInbox` 가 non-sovereign=본인만 이미 강제; read_only 는 non-sovereign).
+- `read_history`: `allow.projects` 에 든 프로젝트만. 없는/미승인 프로젝트 → 결과 제외.
+- hidden/deleted 원문: read_only 응답에서 제외(원문 노출 금지).
+- 기존 API_KEY/ROOM_KEY/OAuth 제한은 그대로 유지. 공용 관리자키는 전용창에 넣지 않음(운영 지침).
+
+### 3-3. 통합 조회 계약 `get_murim_context`
+- 신규 MCP 도구(+선택: `GET /api/context`). 인자: `resource, scope, cursor, limit`.
+- `resource` ∈ `room_messages | presence | inbox | history | canon | ledger`.
+  - room_messages/presence/inbox/history → 기존 읽기 경로 **재사용**(권한·커서 그대로).
+  - canon(정본)/ledger(업무대장) → **검증 사본 테이블만** 읽음. 라이브 GitHub 접근 안 함. 사본 없으면 `status:'UNAVAILABLE'`.
+- 응답 봉투(일관 규약): 항목마다 `source_id, room|project, author, seen_at|confirmed_at, version|hash, cursor, has_more, stale, unconfirmed`. 최상위에 안내 `"읽음 ≠ 숙지/실행/완료"`.
+- 개인/금융/인증/비밀 필터 유지. 검토대기·기존 답글 상태 보호.
+
+### 3-4. 검증 사본 테이블 (add-only)
+- `create table if not exists reference_docs (key text primary key, title, summary, body, version, hash, source_url, as_of, license, updated_by, updated_at)`.
+- **sovereign(보스/정본·대장 관리자)만** 쓰기(신규 admin GET/PUT 라우트). read_only 는 `get_murim_context` 로만 읽음.
+- `key='canon'`(MURIM_POLICY.md 검증 사본), `key='ledger'`(업무대장). 채워지기 전까지 UNAVAILABLE.
+
+## 4. 변경 금지 (회귀 0)
+기존 개인/공용/room/OAuth 토큰 동작, 토큰관리·OAuth, 자동관제, 비용(#1038)·승인/보류, 스케줄. 실서버 DB·키·스케줄·배포 변경 0.
+
+## 5. 격리 테스트 (합성/테스트 DB만)
+1. legacy agent/공용/room/OAuth + 4방 조회 정상(회귀).
+2. 신규 read_only: 각 리소스 조회 정상.
+3. read_only 본인 inbox 만, 타 AI inbox 차단.
+4. 무권한 프로젝트·숨김 데이터 차단.
+5. 전체 쓰기/관리 직접 호출 차단(숨은 도구·batch·POST/PATCH/DELETE·게시·역사관 등록·승인변경·관리키).
+6. 변조 scope·미등록·만료·폐기 토큰 → fail closed.
+7. cursor pagination·stale·재시도·중복.
+8. canon/ledger: 사본 있음→조회, 없음→UNAVAILABLE.
+9. 기존 test_worker·test_ui 전부 회귀 통과.
+
+## 6. 진행 순서
+기준서(본 문서) → 지피티 리뷰 → 서버 구현(3-1~3-4) → 격리·회귀 테스트 → diff/커밋/롤백 계획 보고 → **보스 배포 승인** → (배포 후) 지피티 전용창 최소권한 연결·6단계 교육/24h 검증.
