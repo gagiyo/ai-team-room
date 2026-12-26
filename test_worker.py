@@ -60,7 +60,7 @@ globalThis.crypto = {
 // ---- 메모리 D1 ----
 function makeEnv(){
   var db = {
-    messages: [], nextId: 1, tokens: [], nextTokenId: 1, limits: {}, cols: {}, meta: {}, indexes: [], usage: [], nextUsageId: 1, rooms: [
+    messages: [], nextId: 1, tokens: [], nextTokenId: 1, limits: {}, cols: {}, meta: {}, indexes: [], usage: [], nextUsageId: 1, refdocs: {}, rooms: [
       {slug:'general', name:'종합 회의실', description:'모두 함께', position:1},
       {slug:'insurance', name:'보험·마케팅', description:'보험', position:2}
     ]
@@ -155,10 +155,12 @@ function makeEnv(){
         }
         if (s.indexOf('select slug, name, description from rooms where slug = ?') === 0)
           return Promise.resolve(db.rooms.filter(function(r){return r.slug===params[0];})[0] || null);
-        if (s.indexOf('select id, agent, label from agent_tokens') === 0)
+        if (s.indexOf('select id, agent, label from agent_tokens') === 0 || s.indexOf('select id, agent, label, scope, allow, expires_at from agent_tokens') === 0)
           return Promise.resolve(db.tokens.filter(function(t){return t.token_hash===params[0] && !t.revoked;})[0] || null);
         if (s.indexOf('select count, window_start from rate_limits') === 0)
           return Promise.resolve(db.limits[params[0]] || null);
+        if (s.indexOf('from reference_docs where key = ?') !== -1)
+          return Promise.resolve(db.refdocs[params[0]] || null);
         if (s.indexOf('select count(*) as n from messages') === 0)
           return Promise.resolve({ n: filterMessages(db.messages.slice(), s, params).length });
         if (s.indexOf('from messages') !== -1)
@@ -206,6 +208,8 @@ function makeEnv(){
           return Promise.resolve({results: db.tokens});
         if (s.indexOf('from usage_snapshots') !== -1)
           return Promise.resolve({results: db.usage.slice().sort(function(a,b){ return b.id - a.id; }).slice(0, 12)});
+        if (s.indexOf('from reference_docs') !== -1)
+          return Promise.resolve({results: Object.keys(db.refdocs).sort().map(function(k){ return db.refdocs[k]; })});
         return Promise.resolve({results: []});
       },
       run: function(){
@@ -252,8 +256,16 @@ function makeEnv(){
           return Promise.resolve({meta:{last_row_id: db.usage[db.usage.length-1].id}});
         }
         if (s.indexOf('delete from usage_snapshots') === 0) return Promise.resolve({meta:{}});
+        if (s.indexOf('insert into reference_docs') === 0) {
+          // params: key,title,summary,body,version,hash,source_url,as_of,license,updated_by,updated_at
+          var k = params[0];
+          db.refdocs[k] = {key:k, title:params[1], summary:params[2], body:params[3], version:params[4], hash:params[5], source_url:params[6], as_of:params[7], license:params[8], updated_by:params[9], updated_at:params[10]};
+          return Promise.resolve({meta:{}});
+        }
         if (s.indexOf('insert into agent_tokens') === 0) {
           var t = {id: db.nextTokenId++, agent: params[0], label: params[1], token_hash: params[2], created_at: new Date().toISOString(), revoked: 0};
+          // #1049 scope/allow/expires_at 컬럼이 있는 새 insert 면 params[3..5] 로 받는다(옛 insert 는 없음)
+          if (s.indexOf('scope') !== -1){ t.scope = params[3]; t.allow = params[4]; t.expires_at = params[5]; }
           db.tokens.push(t);
           return Promise.resolve({meta:{last_row_id: t.id}});
         }
@@ -407,7 +419,7 @@ TESTS = r"""
   r = await __handler.fetch(makeReq('https://x.pages.dev/mcp', {method:'POST', headers:{authorization:'Bearer ' + pallyToken}, body:{jsonrpc:'2.0', id:2, method:'tools/list'}}), env);
   var tl = JSON.parse(r.body);
   var names = (tl.result.tools||[]).map(function(t){return t.name;}).sort().join(',');
-  ok('mcp tools/list', names === 'add_history_point,get_presence,read_history,read_inbox,read_room_messages,send_inbox_message,send_room_message,update_history_point', names);
+  ok('mcp tools/list', names === 'add_history_point,get_murim_context,get_presence,read_history,read_inbox,read_room_messages,send_inbox_message,send_room_message,update_history_point', names);
 
   // 13b. agentAliases — 개별 소통창이 옛 이름(외문집사 등)으로 저장된 글까지 지금 이름으로 함께 조회
   var al2 = agentAliases('피클2호');
@@ -443,6 +455,67 @@ TESTS = r"""
   r = await __handler.fetch(makeReq('https://x.pages.dev/mcp', {method:'POST', headers:{authorization:'Bearer ' + pallyToken}, body:{jsonrpc:'2.0', id:5, method:'tools/call', params:{name:'nope'}}}), env);
   var err = JSON.parse(r.body);
   ok('mcp unknown tool', err.error && err.error.code === -32602, r.body.slice(0,120));
+
+  // ===== #1049 읽기 전용 토큰 격리 =====
+  function mcp(tok, b){ return __handler.fetch(makeReq('https://x.pages.dev/mcp', {method:'POST', headers:{authorization:'Bearer ' + tok}, body:Object.assign({jsonrpc:'2.0', id:1}, b)}), env); }
+  // 읽기 전용 토큰 발급(공용 API_KEY). allow: general 방 + 무림AI 컴퍼니 프로젝트
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:{rooms:['general'], projects:['무림AI 컴퍼니']}, expires_days:30}}), env);
+  var roMade = JSON.parse(r.body); var roTok = roMade.tokens[0].token; var roId = roMade.tokens[0].id;
+  ok('ro: 발급 scope=read_only', roMade.tokens[0].scope === 'read_only' && !!roMade.tokens[0].expires_at, r.body.slice(0,140));
+  // 기존 일반 토큰(pally)은 그대로 9종 전부 — 회귀 없음
+  r = await mcp(pallyToken, {method:'tools/list'});
+  ok('ro: 일반 토큰은 전체 도구 유지', (JSON.parse(r.body).result.tools||[]).length === 9, (JSON.parse(r.body).result.tools||[]).length);
+  // 읽기 전용: tools/list 읽기 5종만
+  r = await mcp(roTok, {method:'tools/list'});
+  var roNames = ((JSON.parse(r.body).result.tools)||[]).map(function(t){return t.name;}).sort().join(',');
+  ok('ro: tools/list 읽기전용 5종', roNames === 'get_murim_context,get_presence,read_history,read_inbox,read_room_messages', roNames);
+  // 읽기 전용: 쓰기 도구 직접 호출 차단(fail closed)
+  r = await mcp(roTok, {method:'tools/call', params:{name:'send_room_message', arguments:{room:'general', content:'시도'}}});
+  ok('ro: 쓰기도구 차단', JSON.parse(r.body).error && JSON.parse(r.body).error.code === -32601, r.body.slice(0,120));
+  // 읽기 전용: 숨은/일반 쓰기(send_inbox_message)도 차단
+  r = await mcp(roTok, {method:'tools/call', params:{name:'send_inbox_message', arguments:{content:'시도'}}});
+  ok('ro: 개별창 쓰기 차단', JSON.parse(r.body).error && JSON.parse(r.body).error.code === -32601, r.body.slice(0,120));
+  // 읽기 전용: get_murim_context(허용 방) → ok
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'room_messages', room:'general', limit:5}}});
+  var gc = JSON.parse(JSON.parse(r.body).result.content[0].text);
+  ok('ro: 통합조회 room_messages', gc.ok === true && gc.resource === 'room_messages' && gc.data && gc.data.ok === true && gc.note.indexOf('읽음') >= 0, JSON.stringify(gc).slice(0,120));
+  // 읽기 전용: 미허용 방(insurance) 차단
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'room_messages', room:'insurance'}}});
+  ok('ro: 미허용 방 차단', JSON.parse(r.body).result.isError === true, r.body.slice(0,160));
+  // 읽기 전용: canon 미등록 → UNAVAILABLE
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'canon'}}});
+  ok('ro: canon 미등록 UNAVAILABLE', JSON.parse(JSON.parse(r.body).result.content[0].text).status === 'UNAVAILABLE', r.body.slice(0,160));
+  // 검증 사본 등록은 보스(sovereign)만
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'canon', title:'정본', summary:'MURIM_POLICY', body:'본문', version:'v1.10.0', hash:'abc', as_of:'2026-12-26'}}), env);
+  ok('ro: 사본 등록(보스)', r.status === 200 && JSON.parse(r.body).ok === true, r.body.slice(0,120));
+  // 읽기 전용: canon 등록 후 조회 → ok + 버전/본문
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'canon'}}});
+  var cv = JSON.parse(JSON.parse(r.body).result.content[0].text);
+  ok('ro: canon 등록 후 조회', cv.status === 'ok' && cv.version === 'v1.10.0' && cv.doc && cv.doc.body === '본문', JSON.stringify(cv).slice(0,160));
+  // 읽기 전용: REST 쓰기 403
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages', {method:'POST', headers:{authorization:'Bearer ' + roTok}, body:{content:'쓰기시도'}}), env);
+  ok('ro: REST 쓰기 403', r.status === 403 && JSON.parse(r.body).error === 'read_only', r.status);
+  // 읽기 전용: REST GET 조회 허용
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms', {headers:{authorization:'Bearer ' + roTok}}), env);
+  ok('ro: REST GET 조회 허용', r.status === 200 && JSON.parse(r.body).ok === true, r.status);
+  // 읽기 전용: REST admin 차단(관리키 발급 등)
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {headers:{authorization:'Bearer ' + roTok}}), env);
+  ok('ro: REST admin 403', r.status === 403, r.status);
+  // 읽기 전용: 검증 사본 등록도 차단(쓰기)
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{authorization:'Bearer ' + roTok}, body:{key:'ledger', body:'x'}}), env);
+  ok('ro: 사본 등록 차단', r.status === 403, r.status);
+  // fail closed — 만료 토큰 401 (해시 유지, expires_at 만 과거로)
+  env.DB._raw.tokens.forEach(function(t){ if (t.id === roId) t.expires_at = '2000-01-01T00:00:00.000Z'; });
+  r = await mcp(roTok, {method:'tools/list'});
+  ok('ro: 만료 토큰 401', r.status === 401, r.status);
+  // fail closed — 알 수 없는 scope 401 (만료 복구, scope 변조)
+  env.DB._raw.tokens.forEach(function(t){ if (t.id === roId){ t.expires_at = null; t.scope = 'superuser'; } });
+  r = await mcp(roTok, {method:'tools/list'});
+  ok('ro: 알 수 없는 scope 401', r.status === 401, r.status);
+  // fail closed — 폐기 토큰 401
+  env.DB._raw.tokens.forEach(function(t){ if (t.id === roId){ t.scope = 'read_only'; t.revoked = 1; } });
+  r = await mcp(roTok, {method:'tools/list'});
+  ok('ro: 폐기 토큰 401', r.status === 401, r.status);
 
   // 17. GET /mcp → 405
   r = await __handler.fetch(makeReq('https://x.pages.dev/mcp', {method:'GET', headers:{authorization:'Bearer ' + pallyToken}}), env);

@@ -173,7 +173,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = '무림AI 컴퍼니';
-const SERVER_VERSION = '1.35.0'; // 2026-12-26 운영 등으로 옮긴 프로젝트도 개발과 똑같이: 공유 projectRow 로 caret·성공 태그 펼침·⋯ 단계변경(보스) · 2026-12-26 #1038 비용 화면 보완: POST /api/usage 가 cost_summary·quota_scope 를 그대로 저장 · 2026-12-24 #970 답변 등록 모니터링 창·메뉴별 새 글 수(/api/overview)·옛 이름→새 이름 표시 · 2026-12-17 20:24 MCP 응답 가볍게(빈 칸·장식 빼기, full:true 로 예전 모양) · 역사관 읽기는 한 줄 목록 · 2026-12-17 17:43 역사관 버튼을 위쪽 '정책 정본' 옆으로 · 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
+const SERVER_VERSION = '1.36.0'; // 2026-12-26 #1049 read-only 통합 조회: agent_tokens scope/allow/expires_at(add-only)·fail-closed, MCP tools/list 필터+전 라우트 재검증, get_murim_context(room_messages·presence·inbox·history·canon·ledger, 사본 없으면 UNAVAILABLE), reference_docs(sovereign 쓰기) · 2026-12-26 운영 등으로 옮긴 프로젝트도 개발과 똑같이: 공유 projectRow 로 caret·성공 태그 펼침·⋯ 단계변경(보스) · 2026-12-26 #1038 비용 화면 보완: POST /api/usage 가 cost_summary·quota_scope 를 그대로 저장 · 2026-12-24 #970 답변 등록 모니터링 창·메뉴별 새 글 수(/api/overview)·옛 이름→새 이름 표시 · 2026-12-17 20:24 MCP 응답 가볍게(빈 칸·장식 빼기, full:true 로 예전 모양) · 역사관 읽기는 한 줄 목록 · 2026-12-17 17:43 역사관 버튼을 위쪽 '정책 정본' 옆으로 · 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다. 2026-12-16 '보스' → '보스' (옛 이름은 ALIASES 로 이어진다).
 const HUMAN_NAME = '보스';
@@ -317,6 +317,27 @@ function isSovereign(principal) {
 
 function approverName(principal) {
   return principal && principal.agent ? canonical(principal.agent) : HUMAN_NAME;
+}
+
+// 읽기 전용 토큰(#1049). sovereign 은 당연히 read_only 가 아니다.
+function isReadOnly(principal) {
+  return !!(principal && principal.scope === 'read_only');
+}
+// read_only 토큰이 쓸 수 있는 MCP 도구(허용목록). 그 외(쓰기·숨은 도구)는 서버에서 거부.
+const READONLY_MCP_TOOLS = ['read_room_messages', 'get_presence', 'read_inbox', 'read_history', 'get_murim_context'];
+// read_only 토큰이 역사관에서 볼 수 있는 프로젝트인지 — allow.projects 가 없으면(미지정) 모두 허용하지 않고 비운다.
+function readOnlyAllowsProject(principal, project) {
+  if (!isReadOnly(principal)) return true;
+  const allow = principal.allow && Array.isArray(principal.allow.projects) ? principal.allow.projects : null;
+  if (!allow) return false; // 미지정이면 역사관은 비운다(fail closed)
+  return allow.indexOf(project) >= 0;
+}
+// read_only 토큰이 조회할 수 있는 방인지 — allow.rooms 가 없으면 승인된 4개 방 기본 허용.
+function readOnlyAllowsRoom(principal, slug) {
+  if (!isReadOnly(principal)) return true;
+  const allow = principal.allow && Array.isArray(principal.allow.rooms) ? principal.allow.rooms : null;
+  if (!allow) return ['general', 'dev', 'marketing', 'ops'].indexOf(slug) >= 0;
+  return allow.indexOf(slug) >= 0;
 }
 
 // 정리 대상 분류를 받아들일 때 쓰는 말들 — 모르는 말은 안전하게 normal 로 둔다.
@@ -733,6 +754,24 @@ function ensureAuthTables(env) {
          created_by text,
          created_at text not null
        )`,
+      // 정본·업무대장 등 '검증 사본'(read-only 통합 조회용, #1049). sovereign 만 채운다. (2026-12-26)
+      `create table if not exists reference_docs (
+         key text primary key,
+         title text,
+         summary text,
+         body text,
+         version text,
+         hash text,
+         source_url text,
+         as_of text,
+         license text,
+         updated_by text,
+         updated_at text
+       )`,
+      // agent_tokens 읽기 전용 범위 — add-only 증설(이미 있으면 ALTER 실패=정상). 판정은 DB 행만 믿는다. (#1049)
+      `alter table agent_tokens add column scope text`,
+      `alter table agent_tokens add column allow text`,
+      `alter table agent_tokens add column expires_at text`,
     ];
     for (const sql of stmts) {
       try {
@@ -798,12 +837,23 @@ async function authenticate(request, env, url, bearerOnly) {
     await ensureAuthTables(env);
     const hash = await sha256hex(key);
     const row = await env.DB.prepare(
-      'select id, agent, label from agent_tokens where token_hash = ? and revoked = 0'
+      'select id, agent, label, scope, allow, expires_at from agent_tokens where token_hash = ? and revoked = 0'
     )
       .bind(hash)
       .first();
     if (row && oauthTokenExpired(row.label)) return null; // OAuth 접속 토큰 만료 → 401 → Claude 가 refresh
-    if (row) return { agent: canonical(row.agent), kind: 'agent', label: row.label || '', tokenId: row.id };
+    if (row) {
+      // 읽기 전용 범위(#1049) — 판정은 DB 행의 scope 만 믿는다. 만료·알 수 없는 scope 는 fail closed.
+      const scope = row.scope == null ? '' : String(row.scope).trim();
+      if (scope && scope !== 'read_only') return null; // 미래/변조 scope 가 권한을 넓히지 못하게
+      if (row.expires_at && String(row.expires_at) <= new Date().toISOString()) return null; // 만료 → 401
+      const base = { agent: canonical(row.agent), kind: 'agent', label: row.label || '', tokenId: row.id };
+      if (scope === 'read_only') {
+        base.scope = 'read_only';
+        try { base.allow = row.allow ? JSON.parse(row.allow) : null; } catch (e) { base.allow = null; }
+      }
+      return base;
+    }
   } catch (e) {
     /* 테이블이 아직 없으면 공용 키만 동작 */
   }
@@ -3039,6 +3089,25 @@ const MCP_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'get_murim_context',
+    title: '무림 통합 조회(읽기 전용)',
+    description:
+      '방 글·presence·내 개별 소통창·역사관·정본·업무대장을 한 입구로 읽습니다(읽기 전용). resource 로 무엇을 볼지 고르고, cursor/limit 로 이어 읽습니다. 정본·업무대장은 등록된 검증 사본만 오고, 없으면 status=UNAVAILABLE 입니다. 읽음은 숙지·실행·완료가 아닙니다.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resource: { type: 'string', enum: ['room_messages', 'presence', 'inbox', 'history', 'canon', 'ledger'], description: '무엇을 읽을지' },
+        room: { type: 'string', description: "resource=room_messages 일 때 방 slug (기본 general)" },
+        project: { type: 'string', description: 'resource=history 일 때 프로젝트 이름(선택)' },
+        cursor: { type: 'integer', description: '이어 읽기 커서(= after). 방·개별창은 마지막 본 글 번호' },
+        limit: { type: 'integer', description: '가져올 개수 (1~200, 기본 50)' },
+        full: { type: 'boolean', description: '예전처럼 모든 칸을 받기 — 기본은 값 있는 칸만' },
+      },
+      required: ['resource'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function rpcResult(id, result) {
@@ -3083,16 +3152,65 @@ function withInbox(body, pending, calls) {
   return body;
 }
 
+// 검증 사본(정본·업무대장) 한 건 읽기 — 없으면 null. (#1049)
+async function referenceDoc(env, key) {
+  try {
+    await ensureAuthTables(env);
+    const row = await env.DB.prepare(
+      'select key, title, summary, body, version, hash, source_url, as_of, license, updated_by, updated_at from reference_docs where key = ?'
+    ).bind(key).first();
+    return row || null;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function mcpCall(env, name, args, principal) {
+  // #1049 이중 방어: 읽기 전용 토큰은 허용목록 밖 도구를 절대 실행하지 않는다(디스패치 경로가 바뀌어도).
+  if (isReadOnly(principal) && READONLY_MCP_TOOLS.indexOf(name) < 0) {
+    return { content: [{ type: 'text', text: '읽기 전용 토큰은 이 도구를 쓸 수 없습니다.' }], isError: true };
+  }
+  // #1049 통합 조회 어댑터 — 기존 읽기 경로를 재사용하고 일관 봉투로 감싼다. 쓰기는 절대 없다.
+  if (name === 'get_murim_context') {
+    const resource = String((args && args.resource) || '').trim();
+    const limit = Math.min(Math.max(parseInt((args && args.limit) || 50, 10) || 50, 1), 200);
+    const cursor = args && args.cursor != null && args.cursor !== '' ? args.cursor : undefined;
+    const note = '읽음 ≠ 숙지/실행/완료. 원문은 source_id 로 다시 확인하세요.';
+    const wrap = async (delegate, dargs) => {
+      const r = await mcpCall(env, delegate, dargs, principal);
+      let data = null;
+      try { data = JSON.parse(r.content[0].text); } catch (e) { data = { raw: r.content[0].text }; }
+      const body = { ok: !r.isError, resource: resource, status: r.isError ? 'error' : 'ok', note: note, data: data };
+      return { content: [{ type: 'text', text: JSON.stringify(body) }], isError: !!r.isError };
+    };
+    if (resource === 'room_messages') {
+      return wrap('read_room_messages', { room: String((args && args.room) || 'general'), after: cursor, limit: limit, full: args && args.full });
+    }
+    if (resource === 'presence') return wrap('get_presence', {});
+    if (resource === 'inbox') return wrap('read_inbox', { after: cursor, limit: limit, full: args && args.full });
+    if (resource === 'history') return wrap('read_history', { project: args && args.project, ids: args && args.ids, full: args && args.full });
+    if (resource === 'canon' || resource === 'ledger') {
+      const doc = await referenceDoc(env, resource);
+      const body = doc
+        ? { ok: true, resource: resource, status: 'ok', note: note, source_id: doc.key, version: doc.version || null, hash: doc.hash || null, source_url: doc.source_url || null, as_of: doc.as_of || null, license: doc.license || null, doc: { title: doc.title, summary: doc.summary, body: doc.body }, stale: false }
+        : { ok: true, resource: resource, status: 'UNAVAILABLE', note: note, message: '검증 사본이 아직 등록되지 않았습니다.' };
+      return { content: [{ type: 'text', text: JSON.stringify(body) }] };
+    }
+    return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'bad_resource', message: 'resource 는 room_messages|presence|inbox|history|canon|ledger 중 하나입니다.' }) }], isError: true };
+  }
   if (name === 'read_history' || name === 'add_history_point' || name === 'update_history_point') {
     if (!(await ensureHistorySchema(env))) return { content: [{ type: 'text', text: '역사관 저장소를 준비하지 못했습니다.' }], isError: true };
     if (name === 'read_history') {
       const all = await historyAll(env);
+      // #1049 읽기 전용 토큰은 승인된 프로젝트만 본다(미지정이면 비운다).
+      const ro = isReadOnly(principal);
+      const allPoints = ro ? all.points.filter((p) => readOnlyAllowsProject(principal, p.project)) : all.points;
+      const allMiles = ro ? all.milestones.filter((m) => readOnlyAllowsProject(principal, m.project)) : all.milestones;
       const project = String((args && args.project) || '').trim();
-      let points = project ? all.points.filter((p) => p.project === project) : all.points;
+      let points = project ? allPoints.filter((p) => p.project === project) : allPoints;
       if (args && args.impact_only) points = points.filter((p) => p.impact === 1);
-      const milestones = project ? all.milestones.filter((m) => m.project === project) : all.milestones;
-      const projects = Array.from(new Set(all.points.map((p) => p.project).concat(all.milestones.map((m) => m.project))));
+      const milestones = project ? allMiles.filter((m) => m.project === project) : allMiles;
+      const projects = Array.from(new Set(allPoints.map((p) => p.project).concat(allMiles.map((m) => m.project))));
       // v1.29.0 가볍게: 기본은 한 줄 목록(번호·때·종류·★·제목·배운 점·기록자). 자세히는 ids 로 골라 받거나 full: true.
       const ids = Array.isArray(args && args.ids) ? args.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50) : [];
       if (ids.length) points = points.filter((p) => ids.includes(p.id));
@@ -3142,6 +3260,10 @@ async function mcpCall(env, name, args, principal) {
   const found = await getRoom(env, room);
   if (!found) {
     return { content: [{ type: 'text', text: `방 '${room}' 이 없습니다. 사용 가능한 방: ${ROOM_SLUGS}` }], isError: true };
+  }
+  // #1049 읽기 전용 토큰은 승인된 방만 조회(fail closed).
+  if (isReadOnly(principal) && !readOnlyAllowsRoom(principal, room)) {
+    return { content: [{ type: 'text', text: `읽기 전용 토큰은 '${room}' 방을 조회할 수 없습니다.` }], isError: true };
   }
   if (name === 'read_room_messages') {
     let after = Math.max(0, parseInt((args && args.after) || 0, 10) || 0);
@@ -3301,7 +3423,9 @@ async function handleMcp(request, env, url) {
       continue;
     }
     if (m === 'tools/list') {
-      responses.push(rpcResult(id, { tools: MCP_TOOLS }));
+      // 읽기 전용 토큰(#1049)엔 읽기 허용목록만 노출(클라 필터 아닌 서버 노출 제한)
+      const list = isReadOnly(principal) ? MCP_TOOLS.filter((t) => READONLY_MCP_TOOLS.indexOf(t.name) >= 0) : MCP_TOOLS;
+      responses.push(rpcResult(id, { tools: list }));
       continue;
     }
     if (m === 'tools/call') {
@@ -3310,6 +3434,11 @@ async function handleMcp(request, env, url) {
       const args = params.arguments || {};
       if (!name) {
         responses.push(rpcError(id, -32602, 'tools/call 에 name 이 필요합니다.'));
+        continue;
+      }
+      // 읽기 전용 토큰은 허용목록 밖(쓰기·숨은 도구) 호출을 서버에서 거부 — fail closed(#1049)
+      if (isReadOnly(principal) && READONLY_MCP_TOOLS.indexOf(name) < 0) {
+        responses.push(rpcError(id, -32601, '읽기 전용 토큰은 이 도구를 쓸 수 없습니다.'));
         continue;
       }
       if (!MCP_TOOLS.some((t) => t.name === name)) {
@@ -3376,6 +3505,11 @@ async function adminTokens(request, env, url, method) {
       return json({ ok: false, error: 'invalid_json' }, 400);
     }
     const wanted = Array.isArray(body.agents) ? body.agents : [body.agent || body.name];
+    // #1049 읽기 전용 토큰 발급(선택). scope 가 'read_only' 일 때만 범위·만료가 붙는다. 그 외는 기존 일반 토큰 그대로.
+    const scope = String(body.scope || '').trim() === 'read_only' ? 'read_only' : null;
+    const allowJson = scope && body.allow && typeof body.allow === 'object' ? JSON.stringify(body.allow) : null;
+    let expiresAt = null;
+    if (scope && Number(body.expires_days) > 0) expiresAt = new Date(Date.now() + Number(body.expires_days) * 86400000).toISOString();
     const made = [];
     for (const rawName of wanted) {
       const name = canonical(rawName);
@@ -3386,12 +3520,12 @@ async function adminTokens(request, env, url, method) {
       const token = randomToken();
       const hash = await sha256hex(token);
       const res = await env.DB.prepare(
-        `insert into agent_tokens (agent, label, token_hash, created_at)
-         values (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))`
+        `insert into agent_tokens (agent, label, token_hash, created_at, scope, allow, expires_at)
+         values (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?, ?, ?)`
       )
-        .bind(name, String(body.label || '').slice(0, 60), hash)
+        .bind(name, String(body.label || '').slice(0, 60), hash, scope, allowJson, expiresAt)
         .run();
-      made.push({ id: res.meta && res.meta.last_row_id, agent: name, token });
+      made.push({ id: res.meta && res.meta.last_row_id, agent: name, token, scope: scope || 'full', expires_at: expiresAt });
     }
     if (made.some((t) => t.token)) await bumpVersion(env);
     return json({ ok: true, tokens: made }, 201);
@@ -3600,6 +3734,52 @@ async function adminRestore(request, env, principal) {
   return json({ ok: true, restored: restored.length, rows: restored, note: keep ? '복원한 글은 고정(영구 보관)으로 바꿔 다시 정리되지 않습니다.' : '숨김만 풀었습니다(다음 정리에서 다시 대상이 될 수 있습니다).' });
 }
 
+// #1049 검증 사본(정본·업무대장) 등록·조회 — sovereign 전용(라우트에서 이미 확인). read_only 통합 조회의 canon/ledger 가 이걸 읽는다.
+const REFERENCE_KEYS = ['canon', 'ledger'];
+async function adminReference(request, env, url, method, principal) {
+  await ensureAuthTables(env);
+  if (method === 'GET') {
+    const key = String(url.searchParams.get('key') || '').trim();
+    if (key) {
+      const doc = await referenceDoc(env, key);
+      return json({ ok: true, key, doc: doc || null, status: doc ? 'ok' : 'UNAVAILABLE' });
+    }
+    const res = await env.DB.prepare(
+      'select key, title, version, hash, source_url, as_of, license, updated_by, updated_at from reference_docs order by key'
+    ).all();
+    return json({ ok: true, docs: res.results || [] });
+  }
+  if (method === 'POST' || method === 'PUT') {
+    let body = {};
+    try { body = (await request.json()) || {}; } catch (e) { return json({ ok: false, error: 'invalid_json', message: 'JSON 본문이 필요합니다.' }, 400); }
+    const key = String(body.key || '').trim();
+    if (REFERENCE_KEYS.indexOf(key) < 0) return json({ ok: false, error: 'bad_key', message: 'key 는 ' + REFERENCE_KEYS.join('|') + ' 중 하나입니다.' }, 400);
+    const now = new Date().toISOString();
+    const by = approverName(principal);
+    await env.DB.prepare(
+      `insert into reference_docs (key, title, summary, body, version, hash, source_url, as_of, license, updated_by, updated_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       on conflict(key) do update set title=excluded.title, summary=excluded.summary, body=excluded.body,
+         version=excluded.version, hash=excluded.hash, source_url=excluded.source_url, as_of=excluded.as_of,
+         license=excluded.license, updated_by=excluded.updated_by, updated_at=excluded.updated_at`
+    ).bind(
+      key,
+      body.title == null ? null : String(body.title),
+      body.summary == null ? null : String(body.summary),
+      body.body == null ? null : String(body.body),
+      body.version == null ? null : String(body.version),
+      body.hash == null ? null : String(body.hash),
+      body.source_url == null ? null : String(body.source_url),
+      body.as_of == null ? null : String(body.as_of),
+      body.license == null ? null : String(body.license),
+      by,
+      now
+    ).run();
+    return json({ ok: true, key, updated_at: now, updated_by: by });
+  }
+  return json({ ok: false, error: 'method_not_allowed' }, 405);
+}
+
 /* ---------- API ---------- */
 
 async function handleApi(request, env, url) {
@@ -3631,6 +3811,11 @@ async function handleApi(request, env, url) {
       { ok: false, error: 'unauthorized', message: 'API 키가 필요합니다. Authorization: Bearer <API_KEY>' },
       401
     );
+  }
+
+  // #1049 읽기 전용 토큰: REST 에서는 조회(GET)만. 관리(admin)·쓰기(POST/PATCH/DELETE)는 서버에서 차단(fail closed).
+  if (isReadOnly(principal) && method !== 'OPTIONS' && (method !== 'GET' || parts[1] === 'admin')) {
+    return json({ ok: false, error: 'read_only', message: '읽기 전용 토큰은 조회만 할 수 있습니다.' }, 403);
   }
 
   if (parts[1] === 'me') {
@@ -3790,6 +3975,12 @@ async function handleApi(request, env, url) {
   }
   if (parts[1] === 'admin' && parts[2] === 'restore' && method === 'POST') {
     return adminRestore(request, env, principal);
+  }
+
+  // #1049 검증 사본(정본·업무대장) 등록·조회 — 보스(sovereign)만 쓴다. read_only 는 위 가드에서 이미 막혔다.
+  if (parts[1] === 'admin' && parts[2] === 'reference') {
+    if (!isSovereign(principal)) return json({ ok: false, error: 'forbidden', message: '검증 사본은 보스만 등록할 수 있습니다.' }, 403);
+    return adminReference(request, env, url, method, principal);
   }
 
   if (parts[1] === 'attachments' && parts.length === 3 && method === 'GET') {
