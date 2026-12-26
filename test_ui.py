@@ -280,6 +280,10 @@ source_checks = [
     ("projects: 필터 칩", has('id="fProject"')),
     # v1.11.1 — 분류 수정
     ("projects: 빈 묶음은 건너뜀", has("if (!list || !list.length) return; // 빈 단계는 제목만 남기지 않고 건너뛴다")),
+    # v1.35.0 — 운영 등으로 옮긴 프로젝트도 개발과 똑같이(보스 2026-12-26): 공유 projectRow + 성공 태그 펼침
+    ("projects: 공유 한 줄 렌더러 projectRow", has("function projectRow(val, label, mark, tip, info, ctx)") and has("aria-expanded=") and has("' caret'")),
+    ("projects: 이관 목록도 projectRow 사용", has("html += projectRow(name, name, '◇', tip, info, ctx);")),
+    ("projects: 이관 목록도 성공 태그 펼침", has("if (state.milesOpen[name]) html += milestonesHtml(name);")),
     # v1.11.0 — 방 색
     ("color: ROOM_COLORS + --room", has("var ROOM_COLORS = {") and has("setProperty('--room'")),
     ("color: switchRoom 에서 적용", has("applyRoomColor(slug);")),

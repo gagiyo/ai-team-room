@@ -1659,33 +1659,38 @@
     }).catch(function(){});
   }
   /* 개발 방 아래에 붙는 목록 — 전체 · 미분류 · 단계 제목 · 프로젝트명 */
+  /* 프로젝트 한 줄 — 개발 목록(projectsHtml)과 다른 방으로 옮긴 목록(homedProjectsHtml)이 똑같이 쓴다.
+     보스 2026-12-26: 운영으로 옮긴 '무림AI 컴퍼니'도 개발과 똑같이 caret·성공 태그 펼침·⋯ 단계변경이 되게.
+     ctx = {inDev, cur, counts, ovc} 를 한 번만 만들어 넘긴다. */
+  function projectRow(val, label, mark, tip, info, ctx){
+    var on = ctx.inDev && ctx.cur === val;
+    var n = ctx.counts ? ctx.counts[val] : null;
+    // 최근 24시간 글 수(보스 12-24): 읽음 여부·보고 있는 중과 무관. 하루 지나면 빠진다. 보스 글 제외.
+    var newN = (ctx.ovc.proj[val] || 0);
+    var open = !!(info && state.milesOpen[val]);
+    var miles = info ? ((state.milestones && state.milestones[val]) || []).length : 0;
+    var btn = '<button type="button" class="projrow' + (on ? ' on' : '') + '" data-project="' + esc(val) + '"' +
+      ' aria-pressed="' + (on ? 'true' : 'false') + '"' + (info ? ' aria-expanded="' + (open ? 'true' : 'false') + '"' : '') +
+      ' title="' + esc(tip) + '">' +
+      '<span class="pmk' + (info ? ' caret' : '') + '" aria-hidden="true">' + (info ? '▸' : mark) + '</span>' +
+      '<span class="pname">' + esc(label) + '</span>' +
+      (miles ? '<span class="pflag" title="성공 태그 ' + miles + '개">🏁' + miles + '</span>' : '') +
+      (info ? '<span class="ptag ' + info.mode + '">' + (info.mode === 'hand' ? '직접' : '자동') + '</span>' : '') +
+      (newN ? '<span class="pnew tier' + (ctx.ovc.projTier[val] || 4) + '" title="새 글 ' + newN + '건">' + cntLabel(newN) + '</span>' : '') +
+      (n ? '<span class="pcount">' + n + '</span>' : '') + '</button>';
+    if (!info) return btn;
+    var more = state.canApprove
+      ? '<button type="button" class="pmore" data-pmore="' + esc(val) + '" aria-haspopup="menu" aria-expanded="false" title="' + esc(label) + ' 단계 바꾸기">⋯</button>'
+      : '';
+    return '<div class="projitem' + (more ? ' has-more' : '') + '">' + btn + more + '</div>';
+  }
   function projectsHtml(){
     var cur = state.projectFilter || PROJECT_ALL;
     var inDev = state.room === PROJECT_ROOM;
     var counts = inDev ? projectCounts(state.messages) : null;
     var ovc = overviewCounts();
-    function row(val, label, mark, tip, info){
-      var on = inDev && cur === val;
-      var n = counts ? counts[val] : null;
-      // 최근 24시간 글 수(보스 12-24): 읽음 여부·보고 있는 중과 무관. 하루 지나면 빠진다. 보스 글 제외.
-      var newN = (ovc.proj[val] || 0);
-      var open = !!(info && state.milesOpen[val]);
-      var miles = info ? ((state.milestones && state.milestones[val]) || []).length : 0;
-      var btn = '<button type="button" class="projrow' + (on ? ' on' : '') + '" data-project="' + esc(val) + '"' +
-        ' aria-pressed="' + (on ? 'true' : 'false') + '"' + (info ? ' aria-expanded="' + (open ? 'true' : 'false') + '"' : '') +
-        ' title="' + esc(tip) + '">' +
-        '<span class="pmk' + (info ? ' caret' : '') + '" aria-hidden="true">' + (info ? '▸' : mark) + '</span>' +
-        '<span class="pname">' + esc(label) + '</span>' +
-        (miles ? '<span class="pflag" title="성공 태그 ' + miles + '개">🏁' + miles + '</span>' : '') +
-        (info ? '<span class="ptag ' + info.mode + '">' + (info.mode === 'hand' ? '직접' : '자동') + '</span>' : '') +
-        (newN ? '<span class="pnew tier' + (ovc.projTier[val] || 4) + '" title="새 글 ' + newN + '건">' + cntLabel(newN) + '</span>' : '') +
-        (n ? '<span class="pcount">' + n + '</span>' : '') + '</button>';
-      if (!info) return btn;
-      var more = state.canApprove
-        ? '<button type="button" class="pmore" data-pmore="' + esc(val) + '" aria-haspopup="menu" aria-expanded="false" title="' + esc(label) + ' 단계 바꾸기">⋯</button>'
-        : '';
-      return '<div class="projitem' + (more ? ' has-more' : '') + '">' + btn + more + '</div>';
-    }
+    var ctx = {inDev: inDev, cur: cur, counts: counts, ovc: ovc};
+    function row(val, label, mark, tip, info){ return projectRow(val, label, mark, tip, info, ctx); }
     var html = '<div class="projects" id="projectList" role="group" aria-label="프로젝트">' +
       row(PROJECT_ALL, '전체', '◎', '개발 방의 모든 글') +
       row(PROJECT_NONE, '미분류', '·', '어느 프로젝트 이름에도 안 걸린 글');
@@ -1711,22 +1716,15 @@
   function homedProjectsHtml(roomSlug){
     var names = projectNames().filter(function(n){ return projectHome(n) === roomSlug; });
     if (!names.length) return '';
-    var ovc = overviewCounts();
-    var cur = state.projectFilter || PROJECT_ALL;
+    // 개발과 똑같이: 같은 projectRow 를 쓰고, 열려 있으면 성공 태그도 그 아래에 펼친다(보스 2026-12-26)
+    var inDev = state.room === PROJECT_ROOM;
+    var ctx = {inDev: inDev, cur: state.projectFilter || PROJECT_ALL, counts: inDev ? projectCounts(state.messages) : null, ovc: overviewCounts()};
     var html = '<div class="projects" role="group" aria-label="' + esc(roomLabel(roomSlug)) + ' 프로젝트">';
     names.forEach(function(name){
       var info = projectStageInfo(name);
-      var on = state.room === PROJECT_ROOM && cur === name;
-      var newN = (ovc.proj[name] || 0);
-      var miles = ((state.milestones && state.milestones[name]) || []).length;
-      html += '<button type="button" class="projrow' + (on ? ' on' : '') + '" data-project="' + esc(name) + '"' +
-        ' aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(name) + ' — 누르면 이 프로젝트 글만 보기(글·필터는 개발 방 기준)">' +
-        '<span class="pmk" aria-hidden="true">◇</span>' +
-        '<span class="pname">' + esc(name) + '</span>' +
-        (miles ? '<span class="pflag" title="성공 태그 ' + miles + '개">🏁' + miles + '</span>' : '') +
-        '<span class="ptag ' + info.mode + '">' + (info.mode === 'hand' ? '직접' : '자동') + '</span>' +
-        (newN ? '<span class="pnew tier' + (ovc.projTier[name] || 4) + '" title="새 글 ' + newN + '건">' + cntLabel(newN) + '</span>' : '') +
-        '</button>';
+      var tip = name + ' — ' + info.stage + ' · ' + info.why + ' (누르면 이 프로젝트 글만 보기 · 성공 태그 펼치기/접기 · 글·필터는 개발 방 기준)';
+      html += projectRow(name, name, '◇', tip, info, ctx);
+      if (state.milesOpen[name]) html += milestonesHtml(name);
     });
     return html + '</div>';
   }
