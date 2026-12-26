@@ -560,6 +560,38 @@ TESTS = r"""
   var ledTok = JSON.parse(r.body).tokens[0].token;
   r = await mcp(ledTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'ledger'}}});
   ok('ro: ledger 허가있음 조회', JSON.parse(JSON.parse(r.body).result.content[0].text).status === 'ok', r.body.slice(0,140));
+  // (지피티 #1066) scope null/빈값/기타 → 400 (키 아예 생략만 레거시 일반 토큰)
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:null, expires_days:30}}), env);
+  ok('ro: scope null 400', r.status===400 && JSON.parse(r.body).error==='bad_scope', r.status);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'', expires_days:30}}), env);
+  ok("ro: scope '' 400", r.status===400 && JSON.parse(r.body).error==='bad_scope', r.status);
+  // scope 키 아예 없음 → 일반 토큰(레거시) 그대로 201
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니']}}), env);
+  ok('ro: scope 생략=일반토큰 201', r.status===201 && JSON.parse(r.body).tokens[0].scope==='full', r.status);
+  // (지피티 #1066) allow 알 수 없는 키(오타 roms) → 400
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:{roms:['general']}, expires_days:30}}), env);
+  ok('ro: allow 오타키 400', r.status===400 && JSON.parse(r.body).error==='bad_allow', r.status);
+  // (지피티 #1066) allow.rooms 비문자열 → 400
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:{rooms:[123]}, expires_days:30}}), env);
+  ok('ro: allow 비문자열 400', r.status===400 && JSON.parse(r.body).error==='bad_allow', r.status);
+  // (지피티 #1066) expires_days 불리언/소수 → 400
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:{rooms:['general']}, expires_days:true}}), env);
+  ok('ro: expires true 400', r.status===400 && JSON.parse(r.body).error==='bad_expires', r.status);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['제미니'], scope:'read_only', allow:{rooms:['general']}, expires_days:0.1}}), env);
+  ok('ro: expires 0.1 400', r.status===400 && JSON.parse(r.body).error==='bad_expires', r.status);
+  // (지피티 #1066) read_only 로 '보스' 발급해도 sovereign 승격 안 됨(can_approve=false)
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {method:'POST', headers:{authorization:'Bearer legacy-shared-key'}, body:{agents:['보스'], scope:'read_only', allow:{rooms:['general']}, expires_days:30}}), env);
+  var bossRo = JSON.parse(r.body).tokens[0].token;
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/me', {headers:{authorization:'Bearer ' + bossRo}}), env);
+  ok('ro: 보스 read_only 도 승격 안 됨', r.status===200 && JSON.parse(r.body).can_approve===false, r.body.slice(0,120));
+  // (지피티 #1066) read_only REST /api/presence 403 (중앙 가드 우회 차단), 무인증 presence 는 공개 유지
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/presence', {headers:{authorization:'Bearer ' + roTok}}), env);
+  ok('ro: REST presence 403', r.status===403, r.status);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/presence', {}), env);
+  ok('ro: 무인증 presence 는 가드 영향 없음(read_only 403 아님)', r.status !== 403, r.status);
+  // (지피티 #1066) 미래 as_of 사본 등록 → 400
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'canon', body:'x', as_of:'2099-01-01'}}), env);
+  ok('ro: 미래 as_of 400', r.status===400 && JSON.parse(r.body).error==='future_as_of', r.status);
   // fail closed — 만료 토큰 401 (해시 유지, expires_at 만 과거로)
   env.DB._raw.tokens.forEach(function(t){ if (t.id === roId) t.expires_at = '2000-01-01T00:00:00.000Z'; });
   r = await mcp(roTok, {method:'tools/list'});

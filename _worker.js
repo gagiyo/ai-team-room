@@ -311,6 +311,7 @@ function agendaLifecycle(row, decision, nowMs, policy) {
 //  - 공용 API_KEY(읽기 전용)·다른 참여자의 개인 토큰은 승인할 수 없다
 function isSovereign(principal) {
   if (!principal) return false;
+  if (principal.scope === 'read_only') return false; // 읽기 전용은 어떤 경우에도 최고권한이 될 수 없다(지피티 #1066)
   if (principal.kind === 'room') return true;
   return !!(principal.agent && canonical(principal.agent) === HUMAN_NAME);
 }
@@ -332,11 +333,11 @@ function readOnlyAllowsProject(principal, project) {
   if (!allow) return false; // 미지정이면 역사관은 비운다(fail closed)
   return allow.indexOf(project) >= 0;
 }
-// read_only 토큰이 조회할 수 있는 방인지 — allow.rooms 가 없으면 승인된 4개 방 기본 허용.
+// read_only 토큰이 조회할 수 있는 방인지 — allow.rooms 에 명시된 방만(없으면 fail closed, 기본 허용 없음·지피티 #1066).
 function readOnlyAllowsRoom(principal, slug) {
   if (!isReadOnly(principal)) return true;
   const allow = principal.allow && Array.isArray(principal.allow.rooms) ? principal.allow.rooms : null;
-  if (!allow) return ['general', 'dev', 'marketing', 'ops'].indexOf(slug) >= 0;
+  if (!allow) return false; // 미지정이면 어떤 방도 허용하지 않는다
   return allow.indexOf(slug) >= 0;
 }
 
@@ -846,7 +847,13 @@ async function authenticate(request, env, url, bearerOnly) {
       // 읽기 전용 범위(#1049) — 판정은 DB 행의 scope 만 믿는다. 만료·알 수 없는 scope 는 fail closed.
       const scope = row.scope == null ? '' : String(row.scope).trim();
       if (scope && scope !== 'read_only') return null; // 미래/변조 scope 가 권한을 넓히지 못하게
-      if (row.expires_at && String(row.expires_at) <= new Date().toISOString()) return null; // 만료 → 401
+      if (scope === 'read_only') {
+        // 읽기 전용은 유효한 만료(ISO)가 반드시 있어야 한다. 없거나 형식 불량·만료 지남 → fail closed(지피티 #1066)
+        const exp = row.expires_at ? Date.parse(row.expires_at) : NaN;
+        if (!Number.isFinite(exp) || exp <= Date.now()) return null;
+      } else if (row.expires_at && String(row.expires_at) <= new Date().toISOString()) {
+        return null; // 일반 토큰(OAuth 등)의 만료 처리 유지
+      }
       const base = { agent: canonical(row.agent), kind: 'agent', label: row.label || '', tokenId: row.id };
       if (scope === 'read_only') {
         base.scope = 'read_only';
@@ -3198,10 +3205,10 @@ async function mcpCall(env, name, args, principal) {
       if (!doc) {
         return { content: [{ type: 'text', text: JSON.stringify({ ok: true, resource: resource, status: 'UNAVAILABLE', note: note, message: '검증 사본이 아직 등록되지 않았습니다.' }) }] };
       }
-      // 신선도: as_of 가 없거나 30일보다 오래되면 stale. (읽는 쪽이 최신 여부를 판단하도록)
+      // 신선도: as_of 가 없거나·미래거나·30일보다 오래되면 stale. (읽는 쪽이 최신 여부를 판단하도록·지피티 #1066)
       const STALE_MS = 30 * 86400000;
       const asOfMs = doc.as_of ? Date.parse(doc.as_of) : NaN;
-      const stale = !Number.isFinite(asOfMs) || Date.now() - asOfMs > STALE_MS;
+      const stale = !Number.isFinite(asOfMs) || asOfMs > Date.now() || Date.now() - asOfMs > STALE_MS;
       const body = { ok: true, resource: resource, status: 'ok', note: note, source_id: doc.key, version: doc.version || null, hash: doc.hash || null, source_url: doc.source_url || null, as_of: doc.as_of || null, license: doc.license || null, doc: { title: doc.title, summary: doc.summary, body: doc.body }, stale: stale };
       return { content: [{ type: 'text', text: JSON.stringify(body) }] };
     }
@@ -3223,6 +3230,12 @@ async function mcpCall(env, name, args, principal) {
       // v1.29.0 가볍게: 기본은 한 줄 목록(번호·때·종류·★·제목·배운 점·기록자). 자세히는 ids 로 골라 받거나 full: true.
       const ids = Array.isArray(args && args.ids) ? args.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50) : [];
       if (ids.length) points = points.filter((p) => ids.includes(p.id));
+      // 읽기 전용은 대량 조회를 막기 위해 최신 N개로 자른다(기본 50, 최대 200). has_more 로 더 있음을 알린다(지피티 #1066).
+      let roMore = false;
+      if (ro && !ids.length) {
+        const roLimit = Math.min(Math.max(parseInt((args && args.limit) || 50, 10) || 50, 1), 200);
+        if (points.length > roLimit) { roMore = true; points = points.slice(-roLimit); }
+      }
       const full = !!(args && args.full) || ids.length > 0;
       const rows = full
         ? points.map(compactMessage)
@@ -3235,6 +3248,7 @@ async function mcpCall(env, name, args, principal) {
           });
       const mile = milestones.map((m) => ({ project: m.project, msg_id: m.msg_id, title: m.title, at: m.at }));
       const body = { ok: true, guide: HISTORY_GUIDE, projects, milestones: mile, points: rows };
+      if (roMore) body.has_more = true;
       if (!full) body.note = '한 줄 목록입니다. 자세한 내용(detail·출처)은 read_history 에 ids: [번호…] 를 주거나 full: true.';
       return { content: [{ type: 'text', text: JSON.stringify(body) }] };
     }
@@ -3519,32 +3533,36 @@ async function adminTokens(request, env, url, method) {
     const wanted = Array.isArray(body.agents) ? body.agents : [body.agent || body.name];
     // #1049 읽기 전용 토큰 발급(선택). 엄격 검증 — scope 오타·잘못된 allow/만료는 400(지피티 검수 #1061).
     //   scope 미제공 = 기존 일반 토큰 그대로. 'read_only' 정확히만 읽기 토큰. 그 외 값은 거부(오타가 쓰기로 승격되지 않게).
+    // scope 는 '키가 아예 없을 때'만 레거시 일반 토큰. 키가 있으면(null·''·기타 포함) 'read_only' 외엔 전부 거부(지피티 #1066).
     let scope = null;
-    if (body.scope !== undefined && body.scope !== null && String(body.scope).trim() !== '') {
-      if (String(body.scope).trim() !== 'read_only') {
-        return json({ ok: false, error: 'bad_scope', message: "scope 는 'read_only' 만 지원합니다(생략하면 일반 토큰)." }, 400);
+    if (Object.prototype.hasOwnProperty.call(body, 'scope')) {
+      if (body.scope !== 'read_only') {
+        return json({ ok: false, error: 'bad_scope', message: "scope 는 'read_only' 만 지원합니다(키를 아예 빼면 일반 토큰)." }, 400);
       }
       scope = 'read_only';
     }
     let allowJson = null;
     if (scope && body.allow !== undefined && body.allow !== null) {
       const a = body.allow;
+      const isStr = (v) => typeof v === 'string' && v.trim() !== '';
+      const knownKeys = ['rooms', 'projects', 'ledger'];
       const okStruct = a && typeof a === 'object' && !Array.isArray(a) &&
-        (a.rooms === undefined || Array.isArray(a.rooms)) &&
-        (a.projects === undefined || Array.isArray(a.projects)) &&
+        Object.keys(a).every((k) => knownKeys.indexOf(k) >= 0) && // 알 수 없는 키(예: 오타 'roms') 거부
+        (a.rooms === undefined || (Array.isArray(a.rooms) && a.rooms.every(isStr))) &&
+        (a.projects === undefined || (Array.isArray(a.projects) && a.projects.every(isStr))) &&
         (a.ledger === undefined || typeof a.ledger === 'boolean');
-      if (!okStruct) return json({ ok: false, error: 'bad_allow', message: 'allow 는 {rooms:[], projects:[], ledger:bool} 구조만 됩니다.' }, 400);
+      if (!okStruct) return json({ ok: false, error: 'bad_allow', message: 'allow 는 {rooms:[문자열], projects:[문자열], ledger:bool} 구조만 되고, 다른 키는 거부됩니다.' }, 400);
       const norm = {};
-      if (Array.isArray(a.rooms)) norm.rooms = a.rooms.map(String);
-      if (Array.isArray(a.projects)) norm.projects = a.projects.map(String);
+      if (Array.isArray(a.rooms)) norm.rooms = a.rooms.slice();
+      if (Array.isArray(a.projects)) norm.projects = a.projects.slice();
       if (a.ledger === true) norm.ledger = true;
       allowJson = JSON.stringify(norm);
     }
     let expiresAt = null;
     if (scope) {
-      const d = Number(body.expires_days);
-      if (body.expires_days === undefined || body.expires_days === null || !Number.isFinite(d) || d <= 0 || d > 365) {
-        return json({ ok: false, error: 'bad_expires', message: 'read_only 토큰은 expires_days 가 필요합니다(1~365일).' }, 400);
+      const d = body.expires_days;
+      if (typeof d !== 'number' || !Number.isInteger(d) || d < 1 || d > 365) {
+        return json({ ok: false, error: 'bad_expires', message: 'read_only 토큰은 expires_days 가 1~365 정수로 필요합니다.' }, 400);
       }
       expiresAt = new Date(Date.now() + d * 86400000).toISOString();
     }
@@ -3792,6 +3810,12 @@ async function adminReference(request, env, url, method, principal) {
     try { body = (await request.json()) || {}; } catch (e) { return json({ ok: false, error: 'invalid_json', message: 'JSON 본문이 필요합니다.' }, 400); }
     const key = String(body.key || '').trim();
     if (REFERENCE_KEYS.indexOf(key) < 0) return json({ ok: false, error: 'bad_key', message: 'key 는 ' + REFERENCE_KEYS.join('|') + ' 중 하나입니다.' }, 400);
+    // as_of 가 있으면 유효한 과거/현재 시각이어야 한다 — 미래 시각은 거부(지피티 #1066)
+    if (body.as_of != null && String(body.as_of) !== '') {
+      const t = Date.parse(String(body.as_of));
+      if (!Number.isFinite(t)) return json({ ok: false, error: 'bad_as_of', message: 'as_of 가 올바른 날짜 형식이 아닙니다.' }, 400);
+      if (t > Date.now() + 60000) return json({ ok: false, error: 'future_as_of', message: 'as_of 는 미래 시각일 수 없습니다.' }, 400);
+    }
     const now = new Date().toISOString();
     const by = approverName(principal);
     await env.DB.prepare(
@@ -3835,7 +3859,15 @@ async function handleApi(request, env, url) {
     return json({ ok: dbOk, service: SERVER_NAME, title: SERVER_TITLE, version: SERVER_VERSION, db: dbOk, time: new Date().toISOString() });
   }
 
-  if (parts[1] === 'presence') return handlePresence(request, env, url, parts);
+  if (parts[1] === 'presence') {
+    // presence 는 공개(무인증) 엔드포인트지만, 읽기 전용 토큰으로 REST 직접 호출하는 것은 막는다(규격: read_only 는 MCP get_presence 로).
+    // 토큰을 가져온 경우에만 scope 를 보고, 토큰이 없으면(공개 접근) 그대로 통과.
+    if (bearerToken(request) || url.searchParams.get('key') || request.headers.get('x-room-key')) {
+      const pp = await authenticate(request, env, url).catch(() => null);
+      if (isReadOnly(pp)) return json({ ok: false, error: 'read_only', message: '읽기 전용 토큰은 MCP get_presence 로 조회합니다.' }, 403);
+    }
+    return handlePresence(request, env, url, parts);
+  }
 
   const principal = await authenticate(request, env, url);
   if (!principal) {

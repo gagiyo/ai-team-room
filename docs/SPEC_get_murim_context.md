@@ -25,7 +25,9 @@
   - `scope` NULL/'' → **레거시 개인토큰**: 동작 완전 불변.
   - `scope === 'read_only'` → 읽기 전용 principal. `authenticate` 가 `{agent, kind:'agent', scope:'read_only', allow, tokenId}` 반환.
   - 그 외 알 수 없는 scope 값 → **fail closed**(401, 권한 없음). 미래/변조 scope 가 권한을 넓히지 못하게.
-- 발급 엄격 검증(지피티 #1061): `scope` 는 정확히 `'read_only'` 만(오타 `'readonly'` 등은 400 — 쓰기 토큰으로 승격 금지), `allow` 는 `{rooms?:[], projects?:[], ledger?:bool}` 구조만(그 외 400), `expires_days` 는 1~365 필수(미지정·음수·과대 400 — 무만료 금지). `scope` 미제공이면 기존 일반 토큰.
+- 발급 엄격 검증(지피티 #1061·#1066): `scope` 는 **키가 아예 없을 때만** 레거시 일반 토큰. 키가 있으면(`null`·`''`·기타 포함) `'read_only'` 외엔 전부 400(오타가 쓰기로 승격 금지). `allow` 는 알려진 키(`rooms`/`projects`/`ledger`)만 허용하고 `rooms`/`projects` 항목은 문자열이어야 함(오타 키·비문자열 400). `expires_days` 는 **정수 1~365 필수**(불리언·소수·미지정·과대 400 — 무만료 금지).
+- 읽기 전용 principal 은 **절대 sovereign 이 되지 않는다** — `isSovereign` 이 scope==='read_only' 면 먼저 false 반환. '보스' 이름으로 read_only 를 발급해도 승격되지 않음(지피티 #1066).
+- `authenticate` 에서 read_only 행은 **유효한 만료(ISO)가 반드시** 있어야 함(없거나 형식 불량·만료 지남 → 401). `allow` 파싱 실패·`rooms` 미지정이면 **어떤 방도 허용 안 함**(fail closed, 기본 방 없음).
 - 만료(`expires_at` 지남)·폐기(`revoked=1`)·미등록 → **fail closed**(401).
 - 발신자 고정: read_only 는 sender 가 토큰 주인으로 강제(기존 kind=agent 규칙 그대로). 토큰 원문은 로깅·응답 금지(해시만).
 
@@ -33,7 +35,8 @@
 - 헬퍼 `isReadOnly(principal)` = `principal.scope === 'read_only'`.
 - **MCP `tools/list`**: isReadOnly 면 읽기 허용목록(read_room_messages·get_presence·read_inbox·read_history·get_murim_context)만 반환.
 - **MCP `tools/call`**: isReadOnly 면 허용목록에 없는 이름(숨은 도구·쓰기도구 직접 호출 포함) → rpcError fail-closed. `mcpCall` 진입 전·내부 둘 다에서 재검증.
-- **REST 중앙 가드(기본 전면 차단, 지피티 검수 #1061)**: isReadOnly 면 신원 확인 `GET /api/me` 하나만 허용하고 그 밖의 모든 REST(조회 포함: rooms·messages·overview·usage·history, admin, 모든 쓰기)는 **403**. 실제 조회는 MCP `get_murim_context` 로만 하여 방·프로젝트 범위를 서버가 강제한다. (초기 "GET 전부 허용"은 방 범위를 REST 로 우회할 수 있어 폐기)
+- **REST 중앙 가드(기본 전면 차단, 지피티 검수 #1061·#1066)**: isReadOnly 면 신원 확인 `GET /api/me` 하나만 허용하고 그 밖의 모든 REST(조회 포함: rooms·messages·overview·usage·history, admin, 모든 쓰기)는 **403**. `/api/presence` 는 가드보다 먼저 처리되는 공개 엔드포인트라, read_only 토큰이 붙은 경우엔 별도로 403 처리(무인증 공개 접근은 유지). 실제 조회는 MCP `get_murim_context` 로만.
+- **역사관 대량 조회 완화**: read_only 의 read_history 는 최신 N개(기본 50, 최대 200)로 자르고 `has_more` 로 더 있음을 알림(SQL-level pagination 은 후속). 검증 사본 `as_of` 는 미래 시각 등록 거부·미래/30일 초과·누락이면 `stale:true`.
 - `read_inbox`: read_only 는 **본인 수신함만**(기존 `canUseInbox` 가 non-sovereign=본인만 이미 강제; read_only 는 non-sovereign).
 - `read_history`: `allow.projects` 에 든 프로젝트만. 없는/미승인 프로젝트 → 결과 제외.
 - hidden/deleted 원문: read_only 응답에서 제외(원문 노출 금지).
