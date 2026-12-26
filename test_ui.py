@@ -78,7 +78,7 @@ PROJECT_FUNCS = "\n".join(
     for n in ("normText", "projectNames", "projectTerms", "projectInText", "messageById", "projectOf", "projectCounts",
               "projectLabel", "isProjectFilterActive", "matchProject", "hslToHex", "roomColor",
               "roomLabel", "monPlace", "seenKey", "seenOf", "isBossSender", "overviewCounts", "canonSender", "ageTier",
-              "dmSeen", "dmSeenOf", "dmUnreadCount", "projectHome", "costMoney", "costStatusLabel")
+              "dmSeen", "dmSeenOf", "dmUnreadCount", "projectHome", "costMoney", "costStatusLabel", "roomDisplay")
 )
 
 TESTS = r"""
@@ -221,6 +221,17 @@ delete __ls['ai_team_room_seen_dev'];
 __ls['ai_team_room_seen_general'] = '9999';
 ok('count: general 읽어도 유지(24h 창)', overviewCounts().room.general === 1, JSON.stringify(overviewCounts().room));
 delete __ls['ai_team_room_seen_general'];
+// roomDisplay — 이관 프로젝트(무림AI 컴퍼니→운영) 글을 운영 배지에 더하고 개발에선 뺀다(보스 2026-12-26). 모든 방 '같은 형태'.
+state = { overview: [
+  {id:20, room:'dev', sender:'피클1호', text:'무림AI 컴퍼니 작업', created_at:__ago(1)},
+  {id:21, room:'dev', sender:'피클1호', text:'무림AI 컴퍼니 또', created_at:__ago(1)},
+  {id:22, room:'ops', sender:'피클1호', text:'운영 공지', created_at:__ago(1)},
+  {id:23, room:'dev', sender:'피클1호', text:'그냥 잡담', created_at:__ago(1)}
+], rooms: [] };
+var ovcR = overviewCounts();
+ok('roomDisplay: 운영=이관 프로젝트+자기 방 글 3', roomDisplay('ops', ovcR).count === 3, JSON.stringify({ops:roomDisplay('ops',ovcR).count, raw_ops:ovcR.room.ops||0, murim:ovcR.proj['무림AI 컴퍼니']||0}));
+ok('roomDisplay: 개발=이관 나간 프로젝트 뺌 1', roomDisplay('dev', ovcR).count === 1, JSON.stringify({dev:roomDisplay('dev',ovcR).count, raw_dev:ovcR.room.dev||0}));
+ok('roomDisplay: 마케팅=이관 없으면 자기 방 글 0', roomDisplay('marketing', ovcR).count === 0, JSON.stringify(roomDisplay('marketing',ovcR).count));
 
 // ---- 개별 소통(DM) 멤버별 배지: 옛 이름(외문집사)으로 저장된 글·읽음도 지금 이름(피클2호)으로 센다 ----
 state = { inbox: { '피클2호': {last_ai_id:604, ai_recent:[604,601,600]} }, dm:{agent:null} };
