@@ -1043,18 +1043,24 @@ function decorate(row) {
   return out;
 }
 
-async function attachReplies(env, messages, slug) {
+async function attachReplies(env, messages, slug, principal) {
+  const ro = isReadOnly(principal);
   const ids = [...new Set(messages.map((m) => m.reply_to_id).filter(Boolean))];
   if (!ids.length) return messages;
   const holes = ids.map(() => '?').join(',');
+  // 읽기 전용은 인용 원문의 가시성(숨김·삭제)을 판정해야 하므로 hidden_at/deleted_at 도 가져온다(지피티 #1068).
   const res = await env.DB.prepare(
-    `select id, sender, content, created_at from messages where room_slug = ? and id in (${holes})`
+    `select id, sender, content, created_at, hidden_at, deleted_at from messages where room_slug = ? and id in (${holes})`
   )
     .bind(slug, ...ids)
     .all();
   const map = new Map((res.results || []).map((r) => [r.id, r]));
   for (const m of messages) {
-    const parent = m.reply_to_id ? map.get(m.reply_to_id) : null;
+    let parent = m.reply_to_id ? map.get(m.reply_to_id) : null;
+    if (parent && ro) {
+      // 숨김·삭제된 원문은 인용으로도 노출하지 않는다. DM 은 소유 검증이 어려우므로 인용 자체를 생략(fail closed).
+      if (parent.hidden_at || parent.deleted_at || slug === DM_ROOM) parent = null;
+    }
     m.reply_to = parent
       ? {
           id: parent.id,
@@ -1252,7 +1258,7 @@ async function listMessages(env, slug, after, limit, before, opts) {
     rows = rows.reverse();
   }
   const messages = rows.map(decorate);
-  await attachReplies(env, messages, slug);
+  await attachReplies(env, messages, slug, opts && opts.principal);
   const latest = messages.length ? messages[messages.length - 1].id : 0;
   const oldest = messages.length ? messages[0].id : 0;
   return { messages, latest, oldest, has_more: hasMore };
@@ -1331,15 +1337,17 @@ function canUseInbox(principal, agent) {
   return !!(principal && principal.agent && canonical(principal.agent) === agent);
 }
 
-async function listInbox(env, agent, after, limit) {
+async function listInbox(env, agent, after, limit, principal) {
   await ensureMessageSchema(env);
   const aliases = agentAliases(agent);                 // 옛 이름(외문집사 등) 글도 같은 창에서 함께 본다
   const ph = aliases.map(() => '?').join(',');
+  // 읽기 전용은 숨김(hidden_at)도 제외한다(지피티 #1068). 일반은 기존대로 삭제만 제외.
+  const hiddenFilter = isReadOnly(principal) ? ' and m.hidden_at is null' : '';
   const res = await env.DB.prepare(
     `select m.*, a.filename as att_filename, a.mime_type as att_mime_type, a.size as att_size
        from messages m
        left join attachments a on a.id = m.attachment_id
-      where m.room_slug = ? and m.to_agent in (${ph}) and m.id > ? and m.deleted_at is null
+      where m.room_slug = ? and m.to_agent in (${ph}) and m.id > ? and m.deleted_at is null${hiddenFilter}
       order by m.id ${after > 0 ? 'asc' : 'desc'}
       limit ?`
   )
@@ -1348,7 +1356,7 @@ async function listInbox(env, agent, after, limit) {
   let rows = (res && res.results) || [];
   if (!(after > 0)) rows = rows.reverse();
   const messages = rows.map(decorate);
-  await attachReplies(env, messages, DM_ROOM);
+  await attachReplies(env, messages, DM_ROOM, principal);
   const latest = messages.length ? messages[messages.length - 1].id : 0;
   return { messages, latest };
 }
@@ -3195,7 +3203,7 @@ async function mcpCall(env, name, args, principal) {
     }
     if (resource === 'presence') return wrap('get_presence', {});
     if (resource === 'inbox') return wrap('read_inbox', { after: cursor, limit: limit, full: args && args.full });
-    if (resource === 'history') return wrap('read_history', { project: args && args.project, ids: args && args.ids, full: args && args.full });
+    if (resource === 'history') return wrap('read_history', { project: args && args.project, ids: args && args.ids, full: args && args.full, cursor: cursor, limit: limit });
     if (resource === 'canon' || resource === 'ledger') {
       // 업무대장(ledger)은 read_only 에 별도 허가(allow.ledger===true)가 있어야 읽힌다(지피티 검수 #1061).
       if (resource === 'ledger' && isReadOnly(principal) && !(principal.allow && principal.allow.ledger === true)) {
@@ -3209,7 +3217,9 @@ async function mcpCall(env, name, args, principal) {
       const STALE_MS = 30 * 86400000;
       const asOfMs = doc.as_of ? Date.parse(doc.as_of) : NaN;
       const stale = !Number.isFinite(asOfMs) || asOfMs > Date.now() || Date.now() - asOfMs > STALE_MS;
-      const body = { ok: true, resource: resource, status: 'ok', note: note, source_id: doc.key, version: doc.version || null, hash: doc.hash || null, source_url: doc.source_url || null, as_of: doc.as_of || null, license: doc.license || null, doc: { title: doc.title, summary: doc.summary, body: doc.body }, stale: stale };
+      // 출처 메타(version·hash·source_url)가 없으면 검증 불충분 → status 'unverified' 로 구분(지피티 #1068). 완료처럼 보이지 않게.
+      const verified = !!(doc.version && doc.hash && doc.source_url);
+      const body = { ok: true, resource: resource, status: verified ? 'ok' : 'unverified', verified: verified, note: note, source_id: doc.key, version: doc.version || null, hash: doc.hash || null, source_url: doc.source_url || null, as_of: doc.as_of || null, license: doc.license || null, doc: { title: doc.title, summary: doc.summary, body: doc.body }, stale: stale };
       return { content: [{ type: 'text', text: JSON.stringify(body) }] };
     }
     return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'bad_resource', message: 'resource 는 room_messages|presence|inbox|history|canon|ledger 중 하나입니다.' }) }], isError: true };
@@ -3230,11 +3240,19 @@ async function mcpCall(env, name, args, principal) {
       // v1.29.0 가볍게: 기본은 한 줄 목록(번호·때·종류·★·제목·배운 점·기록자). 자세히는 ids 로 골라 받거나 full: true.
       const ids = Array.isArray(args && args.ids) ? args.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50) : [];
       if (ids.length) points = points.filter((p) => ids.includes(p.id));
-      // 읽기 전용은 대량 조회를 막기 위해 최신 N개로 자른다(기본 50, 최대 200). has_more 로 더 있음을 알린다(지피티 #1066).
-      let roMore = false;
+      // 읽기 전용: 실제 커서 페이지네이션(지피티 #1068). 최신→과거 순으로 cursor(그 id 보다 과거)부터 limit 개.
+      //   next_cursor 로 다음 페이지를 이어 읽을 수 있고, 미완성 조회를 완료처럼 보여 주지 않는다.
+      let roMore = false, roNextCursor = null;
       if (ro && !ids.length) {
         const roLimit = Math.min(Math.max(parseInt((args && args.limit) || 50, 10) || 50, 1), 200);
-        if (points.length > roLimit) { roMore = true; points = points.slice(-roLimit); }
+        const cursor = args && args.cursor != null && args.cursor !== '' ? (parseInt(args.cursor, 10) || 0) : 0;
+        let ordered = points.slice().sort((a, b) => b.id - a.id); // 최신 먼저
+        if (cursor > 0) ordered = ordered.filter((p) => p.id < cursor); // 커서보다 과거만
+        roMore = ordered.length > roLimit;
+        const page = ordered.slice(0, roLimit);
+        if (roMore && page.length) roNextCursor = page[page.length - 1].id;
+        const pageIds = new Set(page.map((p) => p.id));
+        points = points.filter((p) => pageIds.has(p.id));
       }
       const full = !!(args && args.full) || ids.length > 0;
       const rows = full
@@ -3248,7 +3266,7 @@ async function mcpCall(env, name, args, principal) {
           });
       const mile = milestones.map((m) => ({ project: m.project, msg_id: m.msg_id, title: m.title, at: m.at }));
       const body = { ok: true, guide: HISTORY_GUIDE, projects, milestones: mile, points: rows };
-      if (roMore) body.has_more = true;
+      if (roMore) { body.has_more = true; body.next_cursor = roNextCursor; }
       if (!full) body.note = '한 줄 목록입니다. 자세한 내용(detail·출처)은 read_history 에 ids: [번호…] 를 주거나 full: true.';
       return { content: [{ type: 'text', text: JSON.stringify(body) }] };
     }
@@ -3269,7 +3287,7 @@ async function mcpCall(env, name, args, principal) {
     if (name === 'read_inbox') {
       const after = Math.max(0, parseInt((args && args.after) || 0, 10) || 0);
       const limit = Math.min(Math.max(parseInt((args && args.limit) || 50, 10) || 50, 1), 200);
-      const { messages, latest } = await listInbox(env, agent, after, limit);
+      const { messages, latest } = await listInbox(env, agent, after, limit, principal);
       return { content: [{ type: 'text', text: mcpBody({ ok: true, agent, messages, latest_id: latest }, args && args.full) }] };
     }
     const out = await postInbox(env, agent, args || {}, principal);
@@ -3322,7 +3340,7 @@ async function mcpCall(env, name, args, principal) {
         };
       }
     }
-    const { messages, latest } = await listMessages(env, room, after, limit);
+    const { messages, latest } = await listMessages(env, room, after, limit, 0, { principal });
     if (autoCursor && latest > (cursorFrom || 0)) await oauthCursorSet(env, meAgent, room, latest);
     const extra = autoCursor ? { ...cursorInfo(latest || after), has_more: after > 0 && messages.length >= limit } : {};
     return {

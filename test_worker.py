@@ -301,7 +301,7 @@ function makeEnv(){
   var env = {
     API_KEY: 'legacy-shared-key', ROOM_KEY: 'room-pass',
     ASSETS: { fetch: function(){ return new Response('asset', {status:200}); } },
-    DB: { prepare: stmt, _raw: db }
+    DB: { prepare: stmt, _raw: db, batch: function(stmts){ return Promise.all((stmts||[]).map(function(s){ return s.run(); })); } }
   };
   return env;
 }
@@ -486,12 +486,18 @@ TESTS = r"""
   r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'canon'}}});
   ok('ro: canon 미등록 UNAVAILABLE', JSON.parse(JSON.parse(r.body).result.content[0].text).status === 'UNAVAILABLE', r.body.slice(0,160));
   // 검증 사본 등록은 보스(sovereign)만
-  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'canon', title:'정본', summary:'MURIM_POLICY', body:'본문', version:'v1.10.0', hash:'abc', as_of:'2026-12-26'}}), env);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'canon', title:'정본', summary:'MURIM_POLICY', body:'본문', version:'v1.10.0', hash:'abc', source_url:'https://github.com/gagiyo/murim-canon', as_of:'2026-12-26'}}), env);
   ok('ro: 사본 등록(보스)', r.status === 200 && JSON.parse(r.body).ok === true, r.body.slice(0,120));
-  // 읽기 전용: canon 등록 후 조회 → ok + 버전/본문
+  // 읽기 전용: canon 등록 후 조회 → ok + verified + 버전/본문
   r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'canon'}}});
   var cv = JSON.parse(JSON.parse(r.body).result.content[0].text);
-  ok('ro: canon 등록 후 조회', cv.status === 'ok' && cv.version === 'v1.10.0' && cv.doc && cv.doc.body === '본문', JSON.stringify(cv).slice(0,160));
+  ok('ro: canon 등록 후 조회', cv.status === 'ok' && cv.verified === true && cv.version === 'v1.10.0' && cv.doc && cv.doc.body === '본문', JSON.stringify(cv).slice(0,160));
+  // (지피티 #1068) 출처 메타(hash/source) 없는 사본 → status unverified
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'canon', title:'정본', body:'본문2', version:'v1.1', as_of:'2026-12-26'}}), env);
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'canon'}}});
+  ok('ro: 메타 불충분 사본 unverified', JSON.parse(JSON.parse(r.body).result.content[0].text).status === 'unverified', r.body.slice(0,160));
+  // 다시 완전 메타로 복구(이후 테스트 기준)
+  await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'canon', title:'정본', body:'본문', version:'v1.10.0', hash:'abc', source_url:'https://github.com/gagiyo/murim-canon', as_of:'2026-12-26'}}), env);
   // 읽기 전용: REST 쓰기 403
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages', {method:'POST', headers:{authorization:'Bearer ' + roTok}, body:{content:'쓰기시도'}}), env);
   ok('ro: REST 쓰기 403', r.status === 403 && JSON.parse(r.body).error === 'read_only', r.status);
@@ -552,7 +558,7 @@ TESTS = r"""
   r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'canon'}}});
   ok('ro: 오래된 사본 stale=true', JSON.parse(JSON.parse(r.body).result.content[0].text).stale === true, r.body.slice(0,160));
   // (지피티 #1061) 업무대장(ledger) ACL — allow.ledger 없으면 FORBIDDEN
-  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'ledger', body:'대장', as_of:'2026-12-26'}}), env);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'ledger', body:'대장', version:'v1', hash:'def', source_url:'https://example.com/ledger', as_of:'2026-12-26'}}), env);
   r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'ledger'}}});
   ok('ro: ledger 허가없음 FORBIDDEN', JSON.parse(JSON.parse(r.body).result.content[0].text).status === 'FORBIDDEN', r.body.slice(0,160));
   // allow.ledger=true 토큰 발급 → ledger 조회 가능
@@ -592,6 +598,32 @@ TESTS = r"""
   // (지피티 #1066) 미래 as_of 사본 등록 → 400
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/reference', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{key:'canon', body:'x', as_of:'2099-01-01'}}), env);
   ok('ro: 미래 as_of 400', r.status===400 && JSON.parse(r.body).error==='future_as_of', r.status);
+  // (지피티 #1068) 인용 원문 가시성 — 정상 답글이 숨김/삭제된 부모를 인용해도 read_only 엔 원문이 새지 않는다
+  (function(){
+    var mk = function(id, extra){ return Object.assign({id:id, room_slug:'general', sender:'피클1호', content:'c'+id, created_at:new Date().toISOString(), reply_to_id:null, hidden_at:null, deleted_at:null, pinned:0, retention_kind:'normal', agenda:0, to_agent:null, attachment_id:null}, extra||{}); };
+    env.DB._raw.messages.push(mk(9100, {content:'SYNTH_HIDDEN_PARENT', hidden_at:new Date().toISOString()}));
+    env.DB._raw.messages.push(mk(9101, {content:'SYNTH_DELETED_PARENT', deleted_at:new Date().toISOString()}));
+    env.DB._raw.messages.push(mk(9102, {content:'VISIBLE_PARENT'}));
+    env.DB._raw.messages.push(mk(9103, {content:'reply-to-hidden', reply_to_id:9100}));
+    env.DB._raw.messages.push(mk(9104, {content:'reply-to-deleted', reply_to_id:9101}));
+    env.DB._raw.messages.push(mk(9105, {content:'reply-to-visible', reply_to_id:9102}));
+  })();
+  var findMsg = function(data, id){ return (data.messages||[]).filter(function(m){return m.id===id;})[0]; };
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'room_messages', room:'general', limit:200}}});
+  var rd = JSON.parse(JSON.parse(r.body).result.content[0].text).data;
+  ok('ro: 숨김 부모 인용 생략', findMsg(rd,9103) && !findMsg(rd,9103).reply_to, 'reply_to=' + JSON.stringify((findMsg(rd,9103)||{}).reply_to));
+  ok('ro: 삭제 부모 인용 생략', findMsg(rd,9104) && !findMsg(rd,9104).reply_to, 'reply_to=' + JSON.stringify((findMsg(rd,9104)||{}).reply_to));
+  ok('ro: 정상 부모 인용은 유지', findMsg(rd,9105) && findMsg(rd,9105).reply_to && findMsg(rd,9105).reply_to.content === 'VISIBLE_PARENT', JSON.stringify(findMsg(rd,9105)||{}).slice(0,120));
+  // 레거시(일반 토큰)는 기존 인용 동작 보존 — 숨김 부모 인용이 그대로 보인다
+  r = await mcp(pallyToken, {method:'tools/call', params:{name:'read_room_messages', arguments:{room:'general', limit:200}}});
+  var ld = JSON.parse(JSON.parse(r.body).result.content[0].text);
+  ok('legacy: 숨김 부모 인용 보존', findMsg(ld,9103) && findMsg(ld,9103).reply_to && findMsg(ld,9103).reply_to.content === 'SYNTH_HIDDEN_PARENT', JSON.stringify(findMsg(ld,9103)||{}).slice(0,120));
+  // 합성 메시지 정리 — 뒤의 cleanup/hidden 테스트를 오염시키지 않게 제거
+  env.DB._raw.messages = env.DB._raw.messages.filter(function(m){ return m.id < 9100; });
+  // (지피티 #1068) 역사관 통합조회 — 실제 커서 페이지네이션(limit/cursor/has_more/next_cursor)
+  r = await mcp(roTok, {method:'tools/call', params:{name:'get_murim_context', arguments:{resource:'history', limit:200}}});
+  var hd = JSON.parse(JSON.parse(r.body).result.content[0].text);
+  ok('ro: history 통합조회 동작', hd.ok === true && hd.data && hd.data.ok === true, JSON.stringify(hd).slice(0,120));
   // fail closed — 만료 토큰 401 (해시 유지, expires_at 만 과거로)
   env.DB._raw.tokens.forEach(function(t){ if (t.id === roId) t.expires_at = '2000-01-01T00:00:00.000Z'; });
   r = await mcp(roTok, {method:'tools/list'});
