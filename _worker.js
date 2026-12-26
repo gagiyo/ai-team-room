@@ -173,7 +173,7 @@
 
 const SERVER_NAME = 'ai-team-room';
 const SERVER_TITLE = '무림AI 컴퍼니';
-const SERVER_VERSION = '1.34.0'; // 2026-12-24 #970 답변 등록 모니터링 창·메뉴별 새 글 수(/api/overview)·옛 이름→새 이름 표시 · 2026-12-17 20:24 MCP 응답 가볍게(빈 칸·장식 빼기, full:true 로 예전 모양) · 역사관 읽기는 한 줄 목록 · 2026-12-17 17:43 역사관 버튼을 위쪽 '정책 정본' 옆으로 · 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
+const SERVER_VERSION = '1.34.1'; // 2026-12-26 #1038 비용 화면 보완: POST /api/usage 가 cost_summary·quota_scope 를 그대로 저장(예전엔 버려서 안 떴다) · 2026-12-24 #970 답변 등록 모니터링 창·메뉴별 새 글 수(/api/overview)·옛 이름→새 이름 표시 · 2026-12-17 20:24 MCP 응답 가볍게(빈 칸·장식 빼기, full:true 로 예전 모양) · 역사관 읽기는 한 줄 목록 · 2026-12-17 17:43 역사관 버튼을 위쪽 '정책 정본' 옆으로 · 2026-12-17 역사관(프로젝트별 좌충우돌 타임라인, 모든 AI가 같이 기록) · 프로젝트 이름 누르면 성공 태그 펼침
 
 // 사람(최종 결정) — AI 숫자 집계에서 뺀다. 2026-12-16 '보스' → '보스' (옛 이름은 ALIASES 로 이어진다).
 const HUMAN_NAME = '보스';
@@ -4472,7 +4472,16 @@ async function handleApi(request, env, url) {
       }
     }
     if (!text && providers == null) return json({ ok: false, error: 'empty', message: 'text 또는 json 이 필요합니다.' }, 400);
-    const payload = JSON.stringify({ text, json: providers, tool: String(body.tool || '').slice(0, 80) });
+    // #1038 보완: 비용(cost_summary)·quota 범위(quota_scope)를 그대로 저장(add-only). 예전엔 버려서 화면에 안 떴다.
+    //   보스 PC push 가 top-level 로 보낸다. 문자열이면 파싱, 아니면 그대로. 전체 payload 크기는 아래 200KB 한도로 막는다.
+    let costSummary = null, quotaScope = null;
+    if (body.cost_summary != null) {
+      try { costSummary = typeof body.cost_summary === 'string' ? JSON.parse(body.cost_summary) : body.cost_summary; } catch (e) { costSummary = null; }
+    }
+    if (body.quota_scope != null) {
+      try { quotaScope = typeof body.quota_scope === 'string' ? JSON.parse(body.quota_scope) : body.quota_scope; } catch (e) { quotaScope = null; }
+    }
+    const payload = JSON.stringify({ text, json: providers, tool: String(body.tool || '').slice(0, 80), cost_summary: costSummary, quota_scope: quotaScope });
     if (payload.length > 200000) return json({ ok: false, error: 'too_large' }, 413);
     const now = new Date().toISOString();
     const host = String(body.host || '').slice(0, 60) || null;

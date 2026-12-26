@@ -60,7 +60,7 @@ globalThis.crypto = {
 // ---- 메모리 D1 ----
 function makeEnv(){
   var db = {
-    messages: [], nextId: 1, tokens: [], nextTokenId: 1, limits: {}, cols: {}, meta: {}, indexes: [], rooms: [
+    messages: [], nextId: 1, tokens: [], nextTokenId: 1, limits: {}, cols: {}, meta: {}, indexes: [], usage: [], nextUsageId: 1, rooms: [
       {slug:'general', name:'종합 회의실', description:'모두 함께', position:1},
       {slug:'insurance', name:'보험·마케팅', description:'보험', position:2}
     ]
@@ -204,6 +204,8 @@ function makeEnv(){
           return Promise.resolve({results: filterMessages(db.messages.slice(), s, params)});
         if (s.indexOf('select id, agent, label, created_at') === 0)
           return Promise.resolve({results: db.tokens});
+        if (s.indexOf('from usage_snapshots') !== -1)
+          return Promise.resolve({results: db.usage.slice().sort(function(a,b){ return b.id - a.id; }).slice(0, 12)});
         return Promise.resolve({results: []});
       },
       run: function(){
@@ -245,6 +247,11 @@ function makeEnv(){
           db.messages.push(row);
           return Promise.resolve({meta:{last_row_id: row.id}});
         }
+        if (s.indexOf('insert into usage_snapshots') === 0) {
+          db.usage.push({id: db.nextUsageId++, created_at: params[0], host: params[1], payload: params[2]});
+          return Promise.resolve({meta:{last_row_id: db.usage[db.usage.length-1].id}});
+        }
+        if (s.indexOf('delete from usage_snapshots') === 0) return Promise.resolve({meta:{}});
         if (s.indexOf('insert into agent_tokens') === 0) {
           var t = {id: db.nextTokenId++, agent: params[0], label: params[1], token_hash: params[2], created_at: new Date().toISOString(), revoked: 0};
           db.tokens.push(t);
@@ -347,6 +354,19 @@ TESTS = r"""
   ok('api_key GET rooms', r.status === 200 && JSON.parse(r.body).ok === true, r.status);
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/rooms/general/messages?limit=5', {headers:{authorization:'Bearer legacy-shared-key'}}), env);
   ok('api_key GET messages', r.status === 200 && JSON.parse(r.body).ok === true, r.status);
+
+  // 7c-2. #1038: POST /api/usage 가 cost_summary·quota_scope 를 저장하고 GET 으로 그대로 돌아온다(add-only passthrough)
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/usage', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{text:'quota', json:{codex:{}}, host:'TESTPC', cost_summary:{currency_totals:{USD:1.23}, providers:[{name:'codex', billing:0.5}]}, quota_scope:{openai:'shared_chatgpt_codex'}}}), env);
+  ok('usage POST 200', r.status === 200 && JSON.parse(r.body).ok === true, r.status + ' ' + r.body.slice(0,160));
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/usage', {headers:{'x-room-key':'room-pass'}}), env);
+  var usg = JSON.parse(r.body);
+  ok('usage GET cost_summary 보존', usg.ok && usg.latest && usg.latest.data && usg.latest.data.cost_summary && usg.latest.data.cost_summary.currency_totals.USD === 1.23, r.body.slice(0,220));
+  ok('usage GET quota_scope 보존', usg.latest.data.quota_scope && usg.latest.data.quota_scope.openai === 'shared_chatgpt_codex', r.body.slice(0,220));
+  // cost_summary 없이 보내면 null 로 저장(회귀 無)
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/usage', {method:'POST', headers:{'x-room-key':'room-pass'}, body:{text:'only text', host:'TESTPC2'}}), env);
+  r = await __handler.fetch(makeReq('https://x.pages.dev/api/usage', {headers:{'x-room-key':'room-pass'}}), env);
+  usg = JSON.parse(r.body);
+  ok('usage cost_summary 없으면 null', usg.latest.data.cost_summary === null && usg.latest.data.quota_scope === null, r.body.slice(0,220));
 
   // 7d. 공용 API_KEY 로는 토큰 관리(발급) 가능, 웹 입장 키로는 불가
   r = await __handler.fetch(makeReq('https://x.pages.dev/api/admin/tokens', {headers:{'x-room-key':'room-pass'}}), env);
